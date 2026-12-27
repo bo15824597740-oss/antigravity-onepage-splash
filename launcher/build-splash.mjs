@@ -217,15 +217,17 @@ const DRAW_START = 2.25;
 const SWEEP_BEGIN = 8.85;
 const SWEEP_DUR = 0.6;
 const TEXT_OUT_BEGIN = 9.45;
-const TEXT_OUT_END = 10.15;
+const TEXT_OUT_END = 10.1;
 const CONTOUR_BEGIN = 9.48;
-const CONTOUR_END = 10.4;
-const LOGO_IN_BEGIN = 10.0;
-const LOGO_IN_END = 10.65;
-const LOGO_SHEEN_BEGIN = 10.35;
-const LOGO_SHEEN_DUR = 0.65;
-const FADE_BEGIN = 11.55;
-const TOTAL_DUR = 12.1;
+const CONTOUR_END = 10.35;
+const LOGO_IN_BEGIN = 9.95;
+const LOGO_IN_END = 10.6;
+const LOGO_SHEEN_BEGIN = 10.25;
+const LOGO_SHEEN_DUR = 0.6;
+const LOGO_ZOOM_BEGIN = 10.8;
+const LOGO_ZOOM_END = 12.1;
+const FADE_BEGIN = 11.65;
+const TOTAL_DUR = 12.35;
 const LAUNCH_AT = 7.2;
 
 const splashHtml = `<!DOCTYPE html>
@@ -285,6 +287,8 @@ const splashHtml = `<!DOCTYPE html>
   const LOGO_IN_END = ${LOGO_IN_END};
   const LOGO_SHEEN_BEGIN = ${LOGO_SHEEN_BEGIN};
   const LOGO_SHEEN_DUR = ${LOGO_SHEEN_DUR};
+  const LOGO_ZOOM_BEGIN = ${LOGO_ZOOM_BEGIN};
+  const LOGO_ZOOM_END = ${LOGO_ZOOM_END};
   const FADE_BEGIN = ${FADE_BEGIN};
   const TOTAL_DUR = ${TOTAL_DUR};
   const LAUNCH_AT = ${LAUNCH_AT};
@@ -355,6 +359,39 @@ const splashHtml = `<!DOCTYPE html>
     return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
   };
   const easeOutQuint = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 5);
+
+  // Prismatic spectrum across the sentence (x = 240 .. 1680)
+  const SPECTRUM_STOPS = [
+    [0.00, [255, 110, 74]],  // #ff6e4a coral orange
+    [0.18, [255, 202, 58]],  // #ffca3a warm gold
+    [0.36, [74, 222, 128]],  // #4ade80 luminous emerald
+    [0.54, [34, 211, 238]],  // #22d3ee electric cyan
+    [0.72, [79, 134, 255]],  // #4f86ff Antigravity cobalt
+    [0.88, [155, 109, 255]], // #9b6dff vivid violet
+    [1.00, [244, 102, 181]], // #f466b5 rose magenta
+  ];
+
+  function sampleSpectrumColor(x) {
+    const u = clamp((x - 240) / (1680 - 240), 0, 1);
+    let idx = 0;
+    while (idx < SPECTRUM_STOPS.length - 2 && u > SPECTRUM_STOPS[idx + 1][0]) idx++;
+    const [u0, c0] = SPECTRUM_STOPS[idx];
+    const [u1, c1] = SPECTRUM_STOPS[idx + 1];
+    const f = u1 > u0 ? clamp((u - u0) / (u1 - u0), 0, 1) : 0;
+    const r = Math.round(lerp(c0[0], c1[0], f));
+    const g = Math.round(lerp(c0[1], c1[1], f));
+    const b = Math.round(lerp(c0[2], c1[2], f));
+    return {
+      r, g, b,
+      css: "rgb(" + r + "," + g + "," + b + ")",
+      rgba: (a) => "rgba(" + r + "," + g + "," + b + "," + a + ")",
+    };
+  }
+
+  function hash01(seed) {
+    const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
 
   function wordStateAt(w, p) {
     const cp = clamp(p, 0, 1);
@@ -428,45 +465,159 @@ const splashHtml = `<!DOCTYPE html>
     g.restore();
   }
 
-  function renderLiquidMetalWord(g, w, p, bodyGrad, masterAlpha) {
+  function renderLiquidMetalWord(g, w, p, prismGrad, masterAlpha) {
     if (p <= 0 || masterAlpha <= 0.005) return null;
     const state = wordStateAt(w, p);
     state.isActive = p > 0 && p < 0.999;
 
     g.save();
     g.globalAlpha = masterAlpha;
-    drawVariablePass(g, w, state, 2.55, 0, 5.4, "rgba(0,0,0,0.68)", 0.72, 16, "rgba(0,0,0,0.75)");
-    drawVariablePass(g, w, state, 2.24, 0, 0, "#373e52", 1.0, 0, "");
-    drawVariablePass(g, w, state, 1.92, -1.3, 1.2, "#9086ff", 0.26, 0, "");
-    drawVariablePass(g, w, state, 1.88, 1.1, -1.0, "#a8d2ff", 0.2, 0, "");
-    drawVariablePass(g, w, state, 1.86, 0, 0, bodyGrad, 1.0, 0, "");
-    drawVariablePass(g, w, state, 0.72, -1.45, -2.3, "#f0f4ff", 0.88, 0, "");
-    drawVariablePass(g, w, state, 0.28, -1.65, -2.6, "#ffffff", 0.96, 0, "");
+    // 1. Soft colored ambient neon-glass radiance
+    drawVariablePass(g, w, state, 3.1, 0, 0, prismGrad, 0.24, 24, "rgba(120, 150, 255, 0.45)");
+    // 2. Soft dark studio drop shadow
+    drawVariablePass(g, w, state, 2.55, 0, 5.5, "rgba(0,0,0,0.62)", 0.68, 14, "rgba(0,0,0,0.72)");
+    // 3. Deep dark-navy outer glass rim for crisp edge separation
+    drawVariablePass(g, w, state, 2.22, 0, 0, "#1b2135", 1.0, 0, "");
+    // 4. Vibrant prismatic liquid-glass cylindrical body
+    drawVariablePass(g, w, state, 1.88, 0, 0, prismGrad, 1.0, 0, "");
+    // 5. Subtle bottom-edge internal glass reflection
+    drawVariablePass(g, w, state, 0.70, 0.6, 1.5, "rgba(255,255,255,0.22)", 1.0, 0, "");
+    // 6. Upper-left glossy specular highlight ridge
+    drawVariablePass(g, w, state, 0.62, -1.4, -2.2, "rgba(255,255,255,0.78)", 1.0, 0, "");
+    // 7. Razor pure-white Phong specular core
+    drawVariablePass(g, w, state, 0.24, -1.6, -2.5, "rgba(255,255,255,0.96)", 1.0, 0, "");
     g.restore();
 
     return state;
   }
 
-  function renderPenTip(g, x, y, alpha, scale, angleRad) {
+  // Deterministic pen-trail stardust sparks & ambient studio bokeh motes
+  const SPARKS = [];
+  for (let wi = 0; wi < WORDS.length; wi++) {
+    const w = WORDS[wi];
+    const count = 30;
+    for (let k = 0; k < count; k++) {
+      const frac = 0.03 + (k / count) * 0.94;
+      const st = wordStateAt(w, frac);
+      const seed = wi * 100 + k + 1;
+      const h1 = hash01(seed * 1.13);
+      const h2 = hash01(seed * 2.71);
+      const h3 = hash01(seed * 4.37);
+      const h4 = hash01(seed * 6.19);
+      SPARKS.push({
+        emitT: w.begin + frac * w.dur,
+        x: st.tipX + (h1 - 0.5) * 10,
+        y: st.tipY + (h2 - 0.5) * 10,
+        life: 0.75 + h3 * 0.4,
+        vx: (h1 - 0.5) * 34,
+        vy: -14 - h2 * 30,
+        size: 1.8 + h4 * 2.8,
+        star: h3 > 0.72,
+        rot: h4 * Math.PI,
+        col: sampleSpectrumColor(st.tipX),
+      });
+    }
+  }
+
+  const AMBIENT_MOTES = [];
+  for (let m = 0; m < 26; m++) {
+    AMBIENT_MOTES.push({
+      x: hash01(m * 3.1 + 7) * STAGE_W,
+      y: hash01(m * 5.7 + 13) * STAGE_H,
+      r: 1.1 + hash01(m * 2.3 + 19) * 2.0,
+      phase: hash01(m * 7.9 + 29) * Math.PI * 2,
+      speed: 0.35 + hash01(m * 4.1 + 3) * 0.45,
+      alpha: 0.06 + hash01(m * 8.3 + 11) * 0.12,
+      col: sampleSpectrumColor(240 + hash01(m * 6.7 + 5) * 1440),
+    });
+  }
+
+  function renderAmbientMotes(g, t) {
+    const appear = smoothstep(t / 1.1);
+    if (appear <= 0.01) return;
+    g.save();
+    g.translate(stageOx, stageOy);
+    g.scale(stageScale, stageScale);
+    for (const m of AMBIENT_MOTES) {
+      const mx = m.x + Math.sin(t * m.speed + m.phase) * 24;
+      const my = m.y + Math.cos(t * m.speed * 0.7 + m.phase) * 18 - t * 3.5;
+      const pulse = 0.65 + 0.35 * Math.sin(t * 1.6 + m.phase);
+      g.globalAlpha = appear * m.alpha * pulse;
+      g.fillStyle = m.col.css;
+      g.beginPath();
+      g.arc(mx, my, m.r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  function renderSparks(g, t, masterAlpha) {
+    if (masterAlpha <= 0.01) return;
+    g.save();
+    for (const sp of SPARKS) {
+      const age = (t - sp.emitT) / sp.life;
+      if (age <= 0 || age >= 1) continue;
+      const env = Math.sin(age * Math.PI);
+      const sx = sp.x + sp.vx * age;
+      const sy = sp.y + sp.vy * age + Math.sin(age * 5.0 + sp.rot) * 4;
+      const sz = sp.size * (1 - age * 0.45);
+      g.save();
+      g.globalAlpha = masterAlpha * env * 0.85;
+      g.translate(sx, sy);
+      g.shadowBlur = 10;
+      g.shadowColor = sp.col.css;
+      g.fillStyle = "#ffffff";
+      if (sp.star) {
+        g.rotate(sp.rot + age * 1.4);
+        const s2 = sz * 1.8;
+        const s1 = sz * 0.45;
+        g.beginPath();
+        g.moveTo(0, -s2);
+        g.lineTo(s1, -s1);
+        g.lineTo(s2, 0);
+        g.lineTo(s1, s1);
+        g.lineTo(0, s2);
+        g.lineTo(-s1, s1);
+        g.lineTo(-s2, 0);
+        g.lineTo(-s1, -s1);
+        g.closePath();
+        g.fill();
+      } else {
+        g.fillStyle = sp.col.css;
+        g.beginPath();
+        g.arc(0, 0, sz, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.arc(0, 0, sz * 0.45, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    }
+    g.restore();
+  }
+
+  function renderPenTip(g, x, y, alpha, scale, angleRad, tipColor, t) {
     if (alpha <= 0.005) return;
+    const breath = 1 + 0.06 * Math.sin(t * 7.5);
     g.save();
     g.translate(x, y);
-    g.scale(scale, scale);
+    g.scale(scale * breath, scale * breath);
     g.globalAlpha = alpha;
 
-    const outer = g.createRadialGradient(0, 0, 0, 0, 0, 68);
-    outer.addColorStop(0, "rgba(155, 142, 255, 0.58)");
-    outer.addColorStop(0.38, "rgba(139, 124, 255, 0.25)");
-    outer.addColorStop(1, "rgba(139, 124, 255, 0)");
+    const outer = g.createRadialGradient(0, 0, 0, 0, 0, 72);
+    outer.addColorStop(0, tipColor.rgba(0.62));
+    outer.addColorStop(0.38, tipColor.rgba(0.26));
+    outer.addColorStop(1, tipColor.rgba(0));
     g.fillStyle = outer;
     g.beginPath();
-    g.arc(0, 0, 68, 0, Math.PI * 2);
+    g.arc(0, 0, 72, 0, Math.PI * 2);
     g.fill();
 
     const core = g.createRadialGradient(0, 0, 0, 0, 0, 28);
     core.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-    core.addColorStop(0.35, "rgba(210, 200, 255, 0.8)");
-    core.addColorStop(1, "rgba(139, 124, 255, 0)");
+    core.addColorStop(0.35, tipColor.rgba(0.75));
+    core.addColorStop(1, tipColor.rgba(0));
     g.fillStyle = core;
     g.beginPath();
     g.arc(0, 0, 28, 0, Math.PI * 2);
@@ -477,8 +628,8 @@ const splashHtml = `<!DOCTYPE html>
     const rh = 6.5;
     const capGrad = g.createLinearGradient(-rw, -rh, rw, rh);
     capGrad.addColorStop(0, "#ffffff");
-    capGrad.addColorStop(0.45, "#dce3f8");
-    capGrad.addColorStop(1, "#8d96b8");
+    capGrad.addColorStop(0.45, "#eef3ff");
+    capGrad.addColorStop(1, tipColor.css);
     g.fillStyle = capGrad;
     g.beginPath();
     g.roundRect(-rw, -rh, rw * 2, rh * 2, rh);
@@ -527,8 +678,10 @@ const splashHtml = `<!DOCTYPE html>
       for (let k = 0; k < 12; k++) {
         const angle = (k / 12) * Math.PI * 2;
         const col = palette[k % palette.length];
+        const petalBreath = 0.94 + 0.08 * Math.sin(t * 3.2 - k * 0.52);
         g.save();
         g.rotate(angle);
+        g.scale(petalBreath, petalBreath);
         g.strokeStyle = col;
         g.lineWidth = 1.65;
         g.shadowBlur = 10;
@@ -710,8 +863,41 @@ const splashHtml = `<!DOCTYPE html>
 
     if (t < LOGO_IN_BEGIN || !logoReady) return;
     const inP = clamp((t - LOGO_IN_BEGIN) / (LOGO_IN_END - LOGO_IN_BEGIN), 0, 1);
-    const alpha = smoothstep(inP);
-    const scale = lerp(0.84, 1.0, easeOutCubic(inP));
+    const zp = clamp((t - LOGO_ZOOM_BEGIN) / (LOGO_ZOOM_END - LOGO_ZOOM_BEGIN), 0, 1);
+    const zoomScale = 1.0 + 4.8 * Math.pow(zp, 2.35);
+    const fadeInAlpha = smoothstep(inP);
+    const zoomOutAlpha = 1.0 - smoothstep(clamp((zp - 0.18) / 0.82, 0, 1));
+    const alpha = fadeInAlpha * zoomOutAlpha;
+    const scale = lerp(0.74, 1.0, easeOutCubic(inP)) * zoomScale;
+
+    // 2. Delicate expanding luminous portal ripple rings during zoom-through
+    if (t >= 10.75 && t <= 11.95) {
+      const rings = [
+        { b: 10.75, d: 1.05, col: "rgba(96, 155, 255, 0.44)" },
+        { b: 10.95, d: 1.0, col: "rgba(155, 118, 255, 0.36)" },
+      ];
+      for (const rg of rings) {
+        const rp = clamp((t - rg.b) / rg.d, 0, 1);
+        if (rp > 0 && rp < 1) {
+          const rScale = lerp(0.85, 3.6, easeOutCubic(rp));
+          const rAlpha = (1 - smoothstep(rp)) * smoothstep(clamp(rp / 0.18, 0, 1));
+          g.save();
+          g.translate(stageOx + cx * stageScale, stageOy + cy * stageScale);
+          g.scale(stageScale * rScale, stageScale * rScale);
+          g.globalAlpha = rAlpha;
+          g.strokeStyle = rg.col;
+          g.lineWidth = 2.2;
+          g.shadowBlur = 16;
+          g.shadowColor = rg.col;
+          g.beginPath();
+          g.arc(0, 4, 108, 0, Math.PI * 2);
+          g.stroke();
+          g.restore();
+        }
+      }
+    }
+
+    if (alpha <= 0.004) return;
 
     g.save();
     g.translate(stageOx + cx * stageScale, stageOy + cy * stageScale);
@@ -721,8 +907,8 @@ const splashHtml = `<!DOCTYPE html>
     // Breathing multi-tone violet/cobalt studio halo behind official Antigravity emblem
     const pulse = 1 + 0.04 * Math.sin(clamp((t - LOGO_IN_END) / 0.9, 0, 1) * Math.PI);
     const haloOuter = g.createRadialGradient(0, 8, 12, 0, 8, 240 * pulse);
-    haloOuter.addColorStop(0, "rgba(116, 146, 255, 0.34)");
-    haloOuter.addColorStop(0.45, "rgba(139, 124, 255, 0.16)");
+    haloOuter.addColorStop(0, "rgba(116, 146, 255, 0.36)");
+    haloOuter.addColorStop(0.45, "rgba(139, 124, 255, 0.18)");
     haloOuter.addColorStop(1, "rgba(139, 124, 255, 0)");
     g.fillStyle = haloOuter;
     g.beginPath();
@@ -761,7 +947,7 @@ const splashHtml = `<!DOCTYPE html>
     g.restore();
   }
 
-  function renderBackdrop(g, t) {
+  function renderBackdrop(g, t, panNormX) {
     g.fillStyle = "#000000";
     g.fillRect(0, 0, viewW, viewH);
 
@@ -773,7 +959,7 @@ const splashHtml = `<!DOCTYPE html>
     g.fillStyle = "#070910";
     g.fillRect(0, 0, viewW, viewH);
 
-    const cx = viewW * 0.5;
+    const cx = viewW * (0.5 + panNormX * 0.07);
     const cy = viewH * 0.49;
     const rad = Math.max(viewW, viewH) * 0.62;
     const bgGrad = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
@@ -818,7 +1004,23 @@ const splashHtml = `<!DOCTYPE html>
 
   function renderFrame(t) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderBackdrop(ctx, t);
+
+    // Precompute active pen tip position so studio key light follows subtly at 0.14x parallax
+    let panNormX = 0;
+    for (let i = 0; i < WORDS.length; i++) {
+      const w = WORDS[i];
+      if (t >= w.begin && t <= w.end + 0.15) {
+        const st = wordStateAt(w, clamp((t - w.begin) / w.dur, 0, 1));
+        panNormX = clamp((st.tipX - STAGE_W * 0.5) / (STAGE_W * 0.5), -1, 1);
+      }
+    }
+    if (t > WORDS[WORDS.length - 1].end) {
+      const settle = clamp((t - WORDS[WORDS.length - 1].end) / 0.9, 0, 1);
+      panNormX = lerp(0.55, 0, smoothstep(settle));
+    }
+
+    renderBackdrop(ctx, t, panNormX);
+    renderAmbientMotes(ctx, t);
 
     const w0x = WORDS[0].packed[0];
     const w0y = WORDS[0].packed[1];
@@ -848,11 +1050,11 @@ const splashHtml = `<!DOCTYPE html>
 
       renderOpeningEmblem(ctx, t, w0x, w0y);
 
-      const bodyGrad = ctx.createLinearGradient(0, BASELINE_Y - 145, 0, BASELINE_Y + 65);
-      bodyGrad.addColorStop(0, "#eef2fc");
-      bodyGrad.addColorStop(0.32, "#c6cde0");
-      bodyGrad.addColorStop(0.66, "#6b748c");
-      bodyGrad.addColorStop(1, "#a2abbf");
+      // Vibrant iridescent prismatic gradient across "welcome Onepage"
+      const prismGrad = ctx.createLinearGradient(240, 0, 1680, 0);
+      for (const [stop, rgb] of SPECTRUM_STOPS) {
+        prismGrad.addColorStop(stop, "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")");
+      }
 
       let activeTip = null;
       if (textAlpha > 0.005) {
@@ -860,7 +1062,7 @@ const splashHtml = `<!DOCTYPE html>
           const w = WORDS[i];
           if (t >= w.begin) {
             const p = clamp((t - w.begin) / w.dur, 0, 1);
-            const st = renderLiquidMetalWord(ctx, w, p, bodyGrad, textAlpha);
+            const st = renderLiquidMetalWord(ctx, w, p, prismGrad, textAlpha);
             if (st && t <= w.end + 0.28) {
               let tipAlpha = 1;
               let tipScale = 1;
@@ -882,6 +1084,7 @@ const splashHtml = `<!DOCTYPE html>
             activeTip = { x: w.packed[0], y: w.packed[1], alpha: preAlpha, scale: 0.92, angle: -0.62 };
           }
         }
+        renderSparks(ctx, t, textAlpha);
       }
 
       ctx.restore();
@@ -927,7 +1130,16 @@ const splashHtml = `<!DOCTYPE html>
         ctx.scale(camZoom * textRecedeScale, camZoom * textRecedeScale);
         ctx.translate(-camFocusX * stageScale, -camFocusY * stageScale);
         ctx.scale(stageScale, stageScale);
-        renderPenTip(ctx, activeTip.x, activeTip.y, activeTip.alpha, activeTip.scale, activeTip.angle);
+        renderPenTip(
+          ctx,
+          activeTip.x,
+          activeTip.y,
+          activeTip.alpha,
+          activeTip.scale,
+          activeTip.angle,
+          sampleSpectrumColor(activeTip.x),
+          t,
+        );
         ctx.restore();
       }
     }
@@ -1053,7 +1265,7 @@ const splashHtml = `<!DOCTYPE html>
           return;
         }
       }
-      renderFrame(11.15);
+      renderFrame(TOTAL_DUR);
       hintEl.textContent = "点击任意处或按空格重播";
       hintEl.classList.add("show");
       return;
