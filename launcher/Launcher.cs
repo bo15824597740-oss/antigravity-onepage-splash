@@ -60,6 +60,7 @@ namespace OnepageHelloLauncher
         private Thread _httpThread;
         private Process _browserProc;
         private string _tempProfileDir;
+        private bool _isTempProfile;
         private IntPtr _kioskHwnd = IntPtr.Zero;
 
         private readonly System.Windows.Forms.Timer _topmostTimer;
@@ -98,7 +99,7 @@ namespace OnepageHelloLauncher
             };
             MouseDown += (s, e) => BeginFinish();
 
-            _topmostTimer = new System.Windows.Forms.Timer { Interval = 180 };
+            _topmostTimer = new System.Windows.Forms.Timer { Interval = 600 };
             _topmostTimer.Tick += (s, e) => KeepKioskTopMost();
 
             _readyFallbackTimer = new System.Windows.Forms.Timer { Interval = 2800 };
@@ -131,20 +132,40 @@ namespace OnepageHelloLauncher
                 _httpThread = new Thread(HttpLoop) { IsBackground = true };
                 _httpThread.Start();
 
-                _tempProfileDir = Path.Combine(
-                    Path.GetTempPath(),
-                    "OnepageHelloSplash_" + Process.GetCurrentProcess().Id + "_" + Environment.TickCount);
+                bool hasOtherLauncher = false;
+                try
+                {
+                    hasOtherLauncher = Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName).Length > 1;
+                }
+                catch { }
+
+                if (hasOtherLauncher)
+                {
+                    _isTempProfile = true;
+                    _tempProfileDir = Path.Combine(
+                        Path.GetTempPath(),
+                        "OnepageHelloSplash_" + Process.GetCurrentProcess().Id + "_" + Environment.TickCount);
+                }
+                else
+                {
+                    _isTempProfile = false;
+                    _tempProfileDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "OnepageHelloSplash",
+                        "BrowserProfile");
+                }
                 Directory.CreateDirectory(_tempProfileDir);
 
                 bool isEdge = Path.GetFileName(_browserPath).Equals("msedge.exe", StringComparison.OrdinalIgnoreCase);
                 string url = "http://127.0.0.1:" + port + "/";
+                string bgFlags = "--disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --disable-default-apps --no-pings";
                 string kioskArgs = isEdge
                     ? string.Format(
-                        "--user-data-dir=\"{0}\" --kiosk \"{1}\" --edge-kiosk-type=fullscreen --no-first-run --no-default-browser-check --disable-features=TranslateUI,msEdgeSidebarV2 --force-dark-mode --autoplay-policy=no-user-gesture-required",
-                        _tempProfileDir, url)
+                        "--user-data-dir=\"{0}\" --kiosk \"{1}\" --edge-kiosk-type=fullscreen --no-first-run --no-default-browser-check --disable-features=TranslateUI,msEdgeSidebarV2 --force-dark-mode --autoplay-policy=no-user-gesture-required {2}",
+                        _tempProfileDir, url, bgFlags)
                     : string.Format(
-                        "--user-data-dir=\"{0}\" --kiosk \"{1}\" --no-first-run --no-default-browser-check --disable-features=TranslateUI --force-dark-mode --autoplay-policy=no-user-gesture-required",
-                        _tempProfileDir, url);
+                        "--user-data-dir=\"{0}\" --kiosk \"{1}\" --no-first-run --no-default-browser-check --disable-features=TranslateUI --force-dark-mode --autoplay-policy=no-user-gesture-required {2}",
+                        _tempProfileDir, url, bgFlags);
 
                 _browserProc = Process.Start(new ProcessStartInfo
                 {
@@ -324,7 +345,7 @@ namespace OnepageHelloLauncher
             KillIsolatedBrowser();
 
             // Let Antigravity settle for a beat, bring its window to front, then fade black curtain out
-            var revealTimer = new System.Windows.Forms.Timer { Interval = 160 };
+            var revealTimer = new System.Windows.Forms.Timer { Interval = 220 };
             revealTimer.Tick += (s, e) =>
             {
                 revealTimer.Stop();
@@ -402,7 +423,7 @@ namespace OnepageHelloLauncher
             try { if (_listener != null) _listener.Close(); } catch { }
             try
             {
-                if (!string.IsNullOrEmpty(_tempProfileDir) && Directory.Exists(_tempProfileDir))
+                if (_isTempProfile && !string.IsNullOrEmpty(_tempProfileDir) && Directory.Exists(_tempProfileDir))
                 {
                     Directory.Delete(_tempProfileDir, true);
                 }

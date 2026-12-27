@@ -267,7 +267,7 @@ const LOGO_ZOOM_BEGIN = 11.25;
 const LOGO_ZOOM_END = 12.65;
 const FADE_BEGIN = 12.2;
 const TOTAL_DUR = 12.9;
-const LAUNCH_AT = 7.6;
+const LAUNCH_AT = 11.2;
 
 const splashHtml = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -343,18 +343,79 @@ const splashHtml = `<!DOCTYPE html>
   const ctx = canvas.getContext("2d", { alpha: false });
   const hintEl = document.getElementById("hint");
 
-  // Offscreen canvases: word dissolution mask + sheen sweeps
+  // Offscreen canvases: pre-baked backdrop, stage-space word cache & sheen/logo sprites
+  const backdropCanvas = document.createElement("canvas");
+  const backdropCtx = backdropCanvas.getContext("2d", { alpha: false });
+  const bakedWordsCanvas = document.createElement("canvas");
+  bakedWordsCanvas.width = STAGE_W;
+  bakedWordsCanvas.height = STAGE_H;
+  const bakedWordsCtx = bakedWordsCanvas.getContext("2d");
   const wordLayerCanvas = document.createElement("canvas");
+  wordLayerCanvas.width = STAGE_W;
+  wordLayerCanvas.height = STAGE_H;
   const wordLayerCtx = wordLayerCanvas.getContext("2d");
+  const sheenMaskCanvas = document.createElement("canvas");
+  sheenMaskCanvas.width = STAGE_W;
+  sheenMaskCanvas.height = STAGE_H;
+  const sheenMaskCtx = sheenMaskCanvas.getContext("2d");
   const sheenCanvas = document.createElement("canvas");
+  sheenCanvas.width = STAGE_W;
+  sheenCanvas.height = STAGE_H;
   const sheenCtx = sheenCanvas.getContext("2d");
   const logoSheenCanvas = document.createElement("canvas");
+  logoSheenCanvas.width = 360;
+  logoSheenCanvas.height = 360;
   const logoSheenCtx = logoSheenCanvas.getContext("2d");
+  const logoGlowCanvas = document.createElement("canvas");
+  logoGlowCanvas.width = 320;
+  logoGlowCanvas.height = 320;
+  const logoGlowCtx = logoGlowCanvas.getContext("2d");
+  const logoHaloCanvas = document.createElement("canvas");
+  logoHaloCanvas.width = 256;
+  logoHaloCanvas.height = 256;
+  const logoHaloCtx = logoHaloCanvas.getContext("2d");
+  {
+    const hr = logoHaloCtx.createRadialGradient(128, 128, 6, 128, 128, 128);
+    hr.addColorStop(0, "rgba(116, 146, 255, 0.38)");
+    hr.addColorStop(0.45, "rgba(162, 89, 255, 0.20)");
+    hr.addColorStop(1, "rgba(139, 124, 255, 0)");
+    logoHaloCtx.fillStyle = hr;
+    logoHaloCtx.fillRect(0, 0, 256, 256);
+  }
+  const penGlowCanvas = document.createElement("canvas");
+  penGlowCanvas.width = 160;
+  penGlowCanvas.height = 160;
+  {
+    const pg = penGlowCanvas.getContext("2d");
+    const outer = pg.createRadialGradient(80, 80, 0, 80, 80, 74);
+    outer.addColorStop(0, "rgba(220, 234, 255, 0.55)");
+    outer.addColorStop(0.42, "rgba(185, 206, 240, 0.22)");
+    outer.addColorStop(1, "rgba(185, 206, 240, 0)");
+    pg.fillStyle = outer;
+    pg.beginPath();
+    pg.arc(80, 80, 74, 0, Math.PI * 2);
+    pg.fill();
+
+    const core = pg.createRadialGradient(80, 80, 0, 80, 80, 28);
+    core.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+    core.addColorStop(0.4, "rgba(226, 238, 255, 0.72)");
+    core.addColorStop(1, "rgba(200, 220, 255, 0)");
+    pg.fillStyle = core;
+    pg.beginPath();
+    pg.arc(80, 80, 28, 0, Math.PI * 2);
+    pg.fill();
+  }
 
   const logoImg = new Image();
   let logoReady = false;
   const logoPromise = new Promise((resolve) => {
     logoImg.onload = () => {
+      logoGlowCtx.clearRect(0, 0, 320, 320);
+      logoGlowCtx.save();
+      logoGlowCtx.shadowBlur = 26;
+      logoGlowCtx.shadowColor = "rgba(40, 90, 230, 0.44)";
+      logoGlowCtx.drawImage(logoImg, 55, 55, 210, 210);
+      logoGlowCtx.restore();
       logoReady = true;
       resolve();
     };
@@ -362,28 +423,68 @@ const splashHtml = `<!DOCTYPE html>
     logoImg.src = LOGO_DATA_URI;
   });
 
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let dpr = 1;
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
   let stageScale = 1;
   let stageOx = 0;
   let stageOy = 0;
 
+  function bakeBackdrop() {
+    backdropCanvas.width = canvas.width;
+    backdropCanvas.height = canvas.height;
+    backdropCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    backdropCtx.fillStyle = "#000000";
+    backdropCtx.fillRect(0, 0, viewW, viewH);
+
+    const cx = viewW * 0.5;
+    const cy = viewH * 0.49;
+    const rad = Math.max(viewW, viewH) * 0.62;
+    const bgGrad = backdropCtx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    bgGrad.addColorStop(0, "rgba(14, 20, 38, 0.55)");
+    bgGrad.addColorStop(0.42, "rgba(7, 10, 20, 0.30)");
+    bgGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    backdropCtx.fillStyle = bgGrad;
+    backdropCtx.fillRect(0, 0, viewW, viewH);
+
+    const gridStep = Math.round(44 * Math.max(0.75, stageScale));
+    const gx0 = Math.floor(cx % gridStep);
+    const gy0 = Math.floor(cy % gridStep);
+    backdropCtx.strokeStyle = "rgba(255, 255, 255, 0.016)";
+    backdropCtx.lineWidth = 1;
+    backdropCtx.beginPath();
+    for (let x = gx0; x < viewW; x += gridStep) {
+      backdropCtx.moveTo(x + 0.5, 0);
+      backdropCtx.lineTo(x + 0.5, viewH);
+    }
+    for (let y = gy0; y < viewH; y += gridStep) {
+      backdropCtx.moveTo(0, y + 0.5);
+      backdropCtx.lineTo(viewW, y + 0.5);
+    }
+    backdropCtx.stroke();
+
+    const vig = backdropCtx.createRadialGradient(cx, cy, rad * 0.18, cx, cy, rad * 0.94);
+    vig.addColorStop(0, "rgba(7, 9, 16, 0)");
+    vig.addColorStop(0.65, "rgba(5, 7, 13, 0.45)");
+    vig.addColorStop(1, "rgba(0, 0, 0, 0.95)");
+    backdropCtx.fillStyle = vig;
+    backdropCtx.fillRect(0, 0, viewW, viewH);
+  }
+
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
     viewW = window.innerWidth;
     viewH = window.innerHeight;
+    dpr = Math.min(
+      rawDpr,
+      Math.max(1, Math.min(1920 / Math.max(1, viewW), 1080 / Math.max(1, viewH))),
+    );
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
-    wordLayerCanvas.width = canvas.width;
-    wordLayerCanvas.height = canvas.height;
-    sheenCanvas.width = canvas.width;
-    sheenCanvas.height = canvas.height;
-    logoSheenCanvas.width = 360;
-    logoSheenCanvas.height = 360;
     stageScale = Math.min(viewW / STAGE_W, viewH / STAGE_H);
     stageOx = (viewW - STAGE_W * stageScale) / 2;
     stageOy = (viewH - STAGE_H * stageScale) / 2;
+    bakeBackdrop();
   }
   resize();
   window.addEventListener("resize", resize);
@@ -427,6 +528,48 @@ const splashHtml = `<!DOCTYPE html>
     sg.fillRect(0, 0, 40, 40);
     return sc;
   });
+
+  function makeStarSprite(cssColor) {
+    const sc = document.createElement("canvas");
+    sc.width = 48;
+    sc.height = 48;
+    const sg = sc.getContext("2d");
+    sg.translate(24, 24);
+    sg.fillStyle = cssColor;
+    const s2 = 21;
+    const s1 = 4.5;
+    sg.beginPath();
+    sg.moveTo(0, -s2);
+    sg.lineTo(s1, -s1);
+    sg.lineTo(s2, 0);
+    sg.lineTo(s1, s1);
+    sg.lineTo(0, s2);
+    sg.lineTo(-s1, s1);
+    sg.lineTo(-s2, 0);
+    sg.lineTo(-s1, -s1);
+    sg.closePath();
+    sg.fill();
+    sg.fillStyle = "#ffffff";
+    sg.beginPath();
+    sg.arc(0, 0, 5.5, 0, Math.PI * 2);
+    sg.fill();
+    return sc;
+  }
+
+  const STAR_SPRITES = SPECTRUM_STOPS.map(([, rgb]) =>
+    makeStarSprite("rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")"),
+  );
+  const CRYSTAL_STAR_SPRITE = makeStarSprite("rgb(232,242,255)");
+
+  let bakedBead = false;
+  const bakedWords = WORDS.map(() => false);
+  let sheenMaskBaked = false;
+  let lastCacheT = -1;
+  function resetWordCache() {
+    bakedBead = false;
+    bakedWords.fill(false);
+    bakedWordsCtx.clearRect(0, 0, STAGE_W, STAGE_H);
+  }
 
   function sampleSpectrumColor(x) {
     const u = clamp((x - 180) / (1740 - 180), 0, 1);
@@ -478,7 +621,7 @@ const splashHtml = `<!DOCTYPE html>
   }
 
   // Silky smooth round-capped variable-width brush pass (zero kinks, zero square caps)
-  function drawSmoothBrushPass(g, w, state, widthMul, ox, oy, strokeStyle, alpha) {
+  function drawSmoothBrushPass(g, w, state, widthMul, ox, oy, strokeStyle, alpha, widthTol = 0.34, maxStep = 14) {
     const arr = w.packed;
     const endIdx = state.maxIdx;
     if (endIdx < 1 && state.frac <= 0.001) return;
@@ -501,11 +644,11 @@ const splashHtml = `<!DOCTYPE html>
       g.beginPath();
       g.moveTo(arr[i * 4] + ox, arr[i * 4 + 1] + oy);
       let j = Math.min(endIdx, i + 2);
-      const maxChunk = Math.min(endIdx, i + 8);
+      const maxChunk = Math.min(endIdx, i + maxStep);
       while (j <= maxChunk) {
         g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
         const curR = arr[j * 4 + 2];
-        if (Math.abs(curR - rBase) > 0.22 || (state.isActive && endIdx - j < 16)) {
+        if (Math.abs(curR - rBase) > widthTol || (state.isActive && endIdx - j < 16)) {
           break;
         }
         j += 2;
@@ -529,7 +672,7 @@ const splashHtml = `<!DOCTYPE html>
   }
 
   // Hollow translucent dark-glass interior core (skipped gently on fine hairlines)
-  function drawHollowGlassCorePass(g, w, state, widthMul, ox, oy, strokeStyle, alpha) {
+  function drawHollowGlassCorePass(g, w, state, widthMul, ox, oy, strokeStyle, alpha, widthTol = 0.32, maxStep = 12) {
     const arr = w.packed;
     const endIdx = state.maxIdx;
     if (endIdx < 1 && state.frac <= 0.001) return;
@@ -552,11 +695,11 @@ const splashHtml = `<!DOCTYPE html>
       g.lineWidth = Math.max(0.5, rBase * 2 * widthMul);
       g.beginPath();
       g.moveTo(arr[i * 4] + ox, arr[i * 4 + 1] + oy);
-      const maxChunk = Math.min(endIdx, i + 6);
+      const maxChunk = Math.min(endIdx, i + maxStep);
       while (j <= maxChunk) {
         g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
         const curR = arr[j * 4 + 2];
-        if (Math.abs(curR - rBase) > 0.20 || curR <= 2.8) break;
+        if (Math.abs(curR - rBase) > widthTol || curR <= 2.8) break;
         j += 2;
         if (j > maxChunk && j - 2 < maxChunk) {
           j = maxChunk;
@@ -627,16 +770,16 @@ const splashHtml = `<!DOCTYPE html>
     g.save();
     g.globalAlpha = masterAlpha;
     // 1. Soft cool ice-silver outer glass bloom + tight pearlescent halo
-    drawSmoothBrushPass(g, w, state, 2.8 * 2, 0, 0, "rgba(185, 206, 238, 0.12)", 1.0);
-    drawSmoothBrushPass(g, w, state, 1.65 * 2, 0, 0, "rgba(218, 232, 255, 0.22)", 1.0);
+    drawSmoothBrushPass(g, w, state, 2.8 * 2, 0, 0, "rgba(185, 206, 238, 0.12)", 1.0, 0.55, 24);
+    drawSmoothBrushPass(g, w, state, 1.65 * 2, 0, 0, "rgba(218, 232, 255, 0.22)", 1.0, 0.55, 24);
     // 2. Crisp pearlescent-white Fresnel glass outer shell (opaque alpha=1.0 -> zero cap overlap!)
-    drawSmoothBrushPass(g, w, state, 1.0 * 2, 0, 0, "#f2f6ff", 1.0);
+    drawSmoothBrushPass(g, w, state, 1.0 * 2, 0, 0, "#f2f6ff", 1.0, 0.32, 14);
     // 3. Smooth frosted smoky-silver translucent interior (alpha=1.0 -> silky glass, zero cap dots!)
-    drawHollowGlassCorePass(g, w, state, 0.66, 0.4, 0.6, "#586378", 1.0 * masterAlpha);
-    drawHollowGlassCorePass(g, w, state, 0.40, 0.2, 0.3, "#7f8da6", 1.0 * masterAlpha);
+    drawHollowGlassCorePass(g, w, state, 0.66, 0.4, 0.6, "#586378", 1.0 * masterAlpha, 0.32, 12);
+    drawHollowGlassCorePass(g, w, state, 0.40, 0.2, 0.3, "#7f8da6", 1.0 * masterAlpha, 0.32, 12);
     // 4. Delicate outer top-left white specular rim + whisper of cool lavender refraction
-    drawSmoothBrushPass(g, w, state, 0.15 * 2, -1.6, -2.0, "#ffffff", 0.92);
-    drawSmoothBrushPass(g, w, state, 0.11 * 2, 1.2, 1.4, "rgba(216, 210, 245, 0.36)", 1.0);
+    drawSmoothBrushPass(g, w, state, 0.15 * 2, -1.6, -2.0, "#ffffff", 0.92, 0.65, 28);
+    drawSmoothBrushPass(g, w, state, 0.11 * 2, 1.2, 1.4, "rgba(216, 210, 245, 0.36)", 1.0, 0.65, 28);
     g.restore();
 
     return state;
@@ -771,28 +914,13 @@ const splashHtml = `<!DOCTYPE html>
 
   function drawFourPointStar(g, x, y, size, rot, col, alpha) {
     if (alpha <= 0.01) return;
+    const sp = col.isCrystal ? CRYSTAL_STAR_SPRITE : STAR_SPRITES[col.spriteIdx];
+    const sz = size * 4.8;
     g.save();
     g.translate(x, y);
-    g.rotate(rot);
+    if (rot) g.rotate(rot);
     g.globalAlpha = clamp(alpha, 0, 1);
-    g.fillStyle = col.css;
-    const s2 = size * 2.1;
-    const s1 = size * 0.45;
-    g.beginPath();
-    g.moveTo(0, -s2);
-    g.lineTo(s1, -s1);
-    g.lineTo(s2, 0);
-    g.lineTo(s1, s1);
-    g.lineTo(0, s2);
-    g.lineTo(-s1, s1);
-    g.lineTo(-s2, 0);
-    g.lineTo(-s1, -s1);
-    g.closePath();
-    g.fill();
-    g.fillStyle = "#ffffff";
-    g.beginPath();
-    g.arc(0, 0, size * 0.55, 0, Math.PI * 2);
-    g.fill();
+    g.drawImage(sp, -sz * 0.5, -sz * 0.5, sz, sz);
     g.restore();
   }
 
@@ -804,23 +932,7 @@ const splashHtml = `<!DOCTYPE html>
     g.scale(scale * breath, scale * breath);
     g.globalAlpha = alpha;
 
-    const outer = g.createRadialGradient(0, 0, 0, 0, 0, 74);
-    outer.addColorStop(0, "rgba(220, 234, 255, 0.55)");
-    outer.addColorStop(0.42, "rgba(185, 206, 240, 0.22)");
-    outer.addColorStop(1, "rgba(185, 206, 240, 0)");
-    g.fillStyle = outer;
-    g.beginPath();
-    g.arc(0, 0, 74, 0, Math.PI * 2);
-    g.fill();
-
-    const core = g.createRadialGradient(0, 0, 0, 0, 0, 28);
-    core.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-    core.addColorStop(0.4, "rgba(226, 238, 255, 0.72)");
-    core.addColorStop(1, "rgba(200, 220, 255, 0)");
-    g.fillStyle = core;
-    g.beginPath();
-    g.arc(0, 0, 28, 0, Math.PI * 2);
-    g.fill();
+    g.drawImage(penGlowCanvas, -80, -80, 160, 160);
 
     g.rotate(angleRad);
     const rw = 12.2;
@@ -1000,7 +1112,7 @@ const splashHtml = `<!DOCTYPE html>
             g.globalAlpha = a * 0.72;
             g.strokeStyle = p.col.css;
             g.lineWidth = p.size * 0.55;
-            g.lineCap = "round";
+            g.lineCap = "butt";
             g.beginPath();
             g.moveTo(x - p.vx * 0.25, y - p.vy * 0.25);
             g.lineTo(x, y);
@@ -1016,7 +1128,7 @@ const splashHtml = `<!DOCTYPE html>
       const spFade = 1 - smoothstep(clamp((t - STORM_BEGIN) / 0.65, 0, 1));
       if (spFade > 0.01) {
         const crystalCol = {
-          r: 232, g: 242, b: 255, spriteIdx: 0,
+          r: 232, g: 242, b: 255, spriteIdx: 0, isCrystal: true,
           css: "rgb(232,242,255)",
           rgba: (a) => "rgba(232,242,255," + a + ")",
         };
@@ -1106,7 +1218,7 @@ const splashHtml = `<!DOCTYPE html>
           g.globalAlpha = a * 0.75;
           g.strokeStyle = lp.col.css;
           g.lineWidth = lp.size * 0.45;
-          g.lineCap = "round";
+          g.lineCap = "butt";
           g.beginPath();
           g.moveTo(px - lerp(42, 12, vortexP), py - lerp(-12, 16, vortexP));
           g.lineTo(px, py);
@@ -1146,7 +1258,7 @@ const splashHtml = `<!DOCTYPE html>
           g.globalAlpha = env * 0.78;
           g.strokeStyle = sp.col.css;
           g.lineWidth = sp.size * 0.42;
-          g.lineCap = "round";
+          g.lineCap = "butt";
           g.beginPath();
           g.moveTo(px - dx, py - dy);
           g.lineTo(px, py);
@@ -1178,7 +1290,7 @@ const splashHtml = `<!DOCTYPE html>
         g.globalAlpha = env * 0.72;
         g.strokeStyle = wp.col.css;
         g.lineWidth = wp.size * 0.55;
-        g.lineCap = "round";
+        g.lineCap = "butt";
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);
@@ -1237,20 +1349,10 @@ const splashHtml = `<!DOCTYPE html>
     g.globalAlpha = alpha;
 
     const pulse = 1 + 0.05 * Math.sin(clamp((t - LOGO_IN_END) / 0.9, 0, 1) * Math.PI);
-    const haloOuter = g.createRadialGradient(0, 8, 12, 0, 8, 250 * pulse);
-    haloOuter.addColorStop(0, "rgba(116, 146, 255, 0.38)");
-    haloOuter.addColorStop(0.45, "rgba(162, 89, 255, 0.20)");
-    haloOuter.addColorStop(1, "rgba(139, 124, 255, 0)");
-    g.fillStyle = haloOuter;
-    g.beginPath();
-    g.arc(0, 8, 250 * pulse, 0, Math.PI * 2);
-    g.fill();
+    const haloSize = 500 * pulse;
+    g.drawImage(logoHaloCanvas, -haloSize * 0.5, 8 - haloSize * 0.5, haloSize, haloSize);
 
-    g.save();
-    g.shadowBlur = 32;
-    g.shadowColor = "rgba(40, 90, 230, 0.44)";
-    g.drawImage(logoImg, -logoSize / 2, -logoSize / 2, logoSize, logoSize);
-    g.restore();
+    g.drawImage(logoGlowCanvas, -160, -160, 320, 320);
 
     if (t >= LOGO_SHEEN_BEGIN && t <= LOGO_SHEEN_BEGIN + LOGO_SHEEN_DUR) {
       const sp = clamp((t - LOGO_SHEEN_BEGIN) / LOGO_SHEEN_DUR, 0, 1);
@@ -1276,71 +1378,32 @@ const splashHtml = `<!DOCTYPE html>
     g.restore();
   }
 
-  function renderBackdrop(g, t, panNormX) {
-    g.fillStyle = "#000000";
-    g.fillRect(0, 0, viewW, viewH);
-
+  function renderBackdrop(g, t) {
     const bgAlpha = smoothstep(t / 0.65);
-    if (bgAlpha <= 0.001) return;
-
     g.save();
-    g.globalAlpha = bgAlpha;
-    g.fillStyle = "#000000";
-    g.fillRect(0, 0, viewW, viewH);
-
-    const cx = viewW * (0.5 + panNormX * 0.07);
-    const cy = viewH * 0.49;
-    const rad = Math.max(viewW, viewH) * 0.62;
-    const bgGrad = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    bgGrad.addColorStop(0, "rgba(14, 20, 38, 0.55)");
-    bgGrad.addColorStop(0.42, "rgba(7, 10, 20, 0.30)");
-    bgGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    g.fillStyle = bgGrad;
-    g.fillRect(0, 0, viewW, viewH);
-
-    const gridStep = Math.round(44 * Math.max(0.75, stageScale));
-    const gx0 = Math.floor(cx % gridStep);
-    const gy0 = Math.floor(cy % gridStep);
-    g.strokeStyle = "rgba(255, 255, 255, 0.016)";
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let x = gx0; x < viewW; x += gridStep) {
-      g.moveTo(x + 0.5, 0);
-      g.lineTo(x + 0.5, viewH);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (bgAlpha < 0.999) {
+      g.fillStyle = "#000000";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      if (bgAlpha > 0.001) {
+        g.globalAlpha = bgAlpha;
+        g.drawImage(backdropCanvas, 0, 0);
+      }
+    } else {
+      g.drawImage(backdropCanvas, 0, 0);
     }
-    for (let y = gy0; y < viewH; y += gridStep) {
-      g.moveTo(0, y + 0.5);
-      g.lineTo(viewW, y + 0.5);
-    }
-    g.stroke();
-
-    const vig = g.createRadialGradient(cx, cy, rad * 0.18, cx, cy, rad * 0.94);
-    vig.addColorStop(0, "rgba(7, 9, 16, 0)");
-    vig.addColorStop(0.65, "rgba(5, 7, 13, 0.45)");
-    vig.addColorStop(1, "rgba(0, 0, 0, 0.95)");
-    g.fillStyle = vig;
-    g.fillRect(0, 0, viewW, viewH);
-
     g.restore();
   }
 
   function renderFrame(t) {
+    if (t < lastCacheT - 0.001) {
+      resetWordCache();
+    }
+    lastCacheT = t;
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    let panNormX = 0;
-    for (let i = 0; i < WORDS.length; i++) {
-      const w = WORDS[i];
-      if (t >= w.begin && t <= w.end + 0.15) {
-        const st = wordStateAt(w, clamp((t - w.begin) / w.dur, 0, 1));
-        panNormX = clamp((st.tipX - STAGE_W * 0.5) / (STAGE_W * 0.5), -1, 1);
-      }
-    }
-    if (t > WORDS[WORDS.length - 1].end) {
-      const settle = clamp((t - WORDS[WORDS.length - 1].end) / 0.8, 0, 1);
-      panNormX = lerp(0.55, 0, smoothstep(settle));
-    }
-
-    renderBackdrop(ctx, t, panNormX);
+    renderBackdrop(ctx, t);
 
     const w0x = WORDS[0].packed[0];
     const w0y = WORDS[0].packed[1];
@@ -1363,100 +1426,129 @@ const splashHtml = `<!DOCTYPE html>
       ctx.restore();
     }
 
-    // 2. Bold Colorful Ink-Wash Calligraphy + Splatter Droplets + Sheen (rendered to wordLayerCanvas so storm front dissolves it cleanly left-to-right!)
+    // 2. Cached Stage-Space Crystal Glass Calligraphy + Dynamic Active Word / Sheen / Dissolve
     const stormFrontP = clamp((t - STORM_BEGIN) / ((STORM_END - STORM_BEGIN) * 0.58), 0, 1);
     if (t >= DRAW_START && stormFrontP < 0.995) {
-      wordLayerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      wordLayerCtx.clearRect(0, 0, viewW, viewH);
-
-      wordLayerCtx.save();
-      wordLayerCtx.translate(stageOx + STAGE_W * 0.5 * stageScale, stageOy + STAGE_H * 0.5 * stageScale);
-      wordLayerCtx.scale(camZoom, camZoom);
-      wordLayerCtx.translate(-camFocusX * stageScale, -camFocusY * stageScale);
-      wordLayerCtx.scale(stageScale, stageScale);
-
-      // Render 3D frosted crystal dewdrop bead on capital "W" entrance curl
-      if (t >= DRAW_START) {
-        const beadAppear = smoothstep((t - DRAW_START) / 0.25);
-        renderCrystalBead(wordLayerCtx, w0x, w0y, beadAppear);
+      if (t >= DRAW_START + 0.25 && !bakedBead) {
+        renderCrystalBead(bakedWordsCtx, w0x, w0y, 1);
+        bakedBead = true;
       }
 
+      let activeWordIdx = -1;
       let activeTip = null;
       for (let i = 0; i < WORDS.length; i++) {
         const w = WORDS[i];
-        if (t >= w.begin) {
-          const p = clamp((t - w.begin) / w.dur, 0, 1);
-          const st = renderCrystalGlassWord(wordLayerCtx, w, p, 1.0);
-          if (st && t <= w.end + 0.22) {
-            let tipAlpha = 1;
-            let tipScale = 1;
-            if (i > 0 && t < w.begin + 0.08) tipAlpha = smoothstep((t - w.begin) / 0.08);
-            if (t > w.end - 0.08) {
-              const outDur = i === WORDS.length - 1 ? 0.26 : 0.12;
-              const outP = clamp((t - (w.end - 0.08)) / outDur, 0, 1);
-              tipAlpha = Math.min(tipAlpha, 1 - smoothstep(outP));
-              if (i === WORDS.length - 1) tipScale = lerp(1, 0.45, smoothstep(outP));
-            }
+        if (t >= w.end) {
+          if (!bakedWords[i]) {
+            renderCrystalGlassWord(bakedWordsCtx, w, 1, 1.0);
+            bakedWords[i] = true;
+          }
+          if (t <= w.end + 0.22) {
+            const st = wordStateAt(w, 1);
+            const outDur = i === WORDS.length - 1 ? 0.26 : 0.12;
+            const outP = clamp((t - (w.end - 0.08)) / outDur, 0, 1);
+            const tipAlpha = 1 - smoothstep(outP);
+            const tipScale = i === WORDS.length - 1 ? lerp(1, 0.45, smoothstep(outP)) : 1;
             if (tipAlpha > 0.01) {
               activeTip = { x: st.tipX, y: st.tipY, alpha: tipAlpha, scale: tipScale, angle: -0.62 };
             }
           }
+        } else if (t >= w.begin) {
+          activeWordIdx = i;
         } else if (i > 0 && t >= w.begin - 0.07) {
           const preAlpha = smoothstep((t - (w.begin - 0.07)) / 0.07) * 0.85;
           activeTip = { x: w.packed[0], y: w.packed[1], alpha: preAlpha, scale: 0.92, angle: -0.62 };
         }
       }
-      wordLayerCtx.restore();
 
-      // Masked crystal sheen sweep across "Welcome Onepage" (source-in!)
-      if (t >= SWEEP_BEGIN && t <= SWEEP_BEGIN + SWEEP_DUR) {
-        const sp = clamp((t - SWEEP_BEGIN) / SWEEP_DUR, 0, 1);
-        sheenCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        sheenCtx.clearRect(0, 0, viewW, viewH);
-        sheenCtx.save();
-        sheenCtx.translate(stageOx, stageOy);
-        sheenCtx.scale(stageScale, stageScale);
-        for (const w of WORDS) {
-          const st = wordStateAt(w, 1);
-          drawSmoothBrushPass(sheenCtx, w, st, 1.02 * 2, 0, 0, "#ffffff", 1);
-        }
-        sheenCtx.globalCompositeOperation = "source-in";
-        const sx = lerp(180, STAGE_W - 180, easeInOutCubic(sp));
-        const sg = sheenCtx.createLinearGradient(sx - 180, STAGE_H * 0.4, sx + 180, STAGE_H * 0.6);
-        sg.addColorStop(0, "rgba(255,255,255,0)");
-        sg.addColorStop(0.35, "rgba(255,255,255,0.45)");
-        sg.addColorStop(0.5, "rgba(255,255,255,0.92)");
-        sg.addColorStop(0.65, "rgba(255,255,255,0.45)");
-        sg.addColorStop(1, "rgba(255,255,255,0)");
-        sheenCtx.fillStyle = sg;
-        sheenCtx.fillRect(0, 0, STAGE_W, STAGE_H);
-        sheenCtx.restore();
+      const isSheenActive = t >= SWEEP_BEGIN && t <= SWEEP_BEGIN + SWEEP_DUR;
+      const isStormDissolve = t >= STORM_BEGIN;
+      const needsComposite = !bakedBead || activeWordIdx >= 0 || isSheenActive || isStormDissolve;
 
-        wordLayerCtx.save();
+      let sourceCanvas = bakedWordsCanvas;
+      if (needsComposite) {
         wordLayerCtx.setTransform(1, 0, 0, 1, 0, 0);
-        wordLayerCtx.drawImage(sheenCanvas, 0, 0);
-        wordLayerCtx.restore();
-      }
+        wordLayerCtx.clearRect(0, 0, STAGE_W, STAGE_H);
+        wordLayerCtx.drawImage(bakedWordsCanvas, 0, 0);
 
-      // As the particle storm sweeps left-to-right across the screen, dissolve words behind frontX!
-      if (t >= STORM_BEGIN) {
-        const frontX = lerp(-150, STAGE_W + 180, smoothstep(stormFrontP));
-        const fxPx = stageOx + frontX * stageScale;
-        const fadeW = 240 * stageScale;
-        wordLayerCtx.save();
-        wordLayerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        wordLayerCtx.globalCompositeOperation = "destination-out";
-        const dg = wordLayerCtx.createLinearGradient(fxPx - fadeW, 0, fxPx + 40 * stageScale, 0);
-        dg.addColorStop(0, "rgba(0,0,0,1)");
-        dg.addColorStop(1, "rgba(0,0,0,0)");
-        wordLayerCtx.fillStyle = dg;
-        wordLayerCtx.fillRect(0, 0, viewW, viewH);
-        wordLayerCtx.restore();
+        if (!bakedBead) {
+          const beadAppear = smoothstep((t - DRAW_START) / 0.25);
+          renderCrystalBead(wordLayerCtx, w0x, w0y, beadAppear);
+        }
+
+        if (activeWordIdx >= 0) {
+          const w = WORDS[activeWordIdx];
+          const p = clamp((t - w.begin) / w.dur, 0, 1);
+          const st = renderCrystalGlassWord(wordLayerCtx, w, p, 1.0);
+          if (st) {
+            let tipAlpha = 1;
+            let tipScale = 1;
+            if (activeWordIdx > 0 && t < w.begin + 0.08) {
+              tipAlpha = smoothstep((t - w.begin) / 0.08);
+            }
+            if (t > w.end - 0.08) {
+              const outDur = activeWordIdx === WORDS.length - 1 ? 0.26 : 0.12;
+              const outP = clamp((t - (w.end - 0.08)) / outDur, 0, 1);
+              tipAlpha = Math.min(tipAlpha, 1 - smoothstep(outP));
+              if (activeWordIdx === WORDS.length - 1) tipScale = lerp(1, 0.45, smoothstep(outP));
+            }
+            if (tipAlpha > 0.01) {
+              activeTip = { x: st.tipX, y: st.tipY, alpha: tipAlpha, scale: tipScale, angle: -0.62 };
+            }
+          }
+        }
+
+        // Masked crystal sheen sweep across "Welcome Onepage" (stage space)
+        if (isSheenActive) {
+          if (!sheenMaskBaked) {
+            sheenMaskCtx.clearRect(0, 0, STAGE_W, STAGE_H);
+            for (const w of WORDS) {
+              const st = wordStateAt(w, 1);
+              drawSmoothBrushPass(sheenMaskCtx, w, st, 1.02 * 2, 0, 0, "#ffffff", 1, 0.45, 20);
+            }
+            sheenMaskBaked = true;
+          }
+          const sp = clamp((t - SWEEP_BEGIN) / SWEEP_DUR, 0, 1);
+          sheenCtx.setTransform(1, 0, 0, 1, 0, 0);
+          sheenCtx.globalCompositeOperation = "source-over";
+          sheenCtx.clearRect(0, 0, STAGE_W, STAGE_H);
+          sheenCtx.drawImage(sheenMaskCanvas, 0, 0);
+          sheenCtx.globalCompositeOperation = "source-in";
+          const sx = lerp(180, STAGE_W - 180, easeInOutCubic(sp));
+          const sg = sheenCtx.createLinearGradient(sx - 180, STAGE_H * 0.4, sx + 180, STAGE_H * 0.6);
+          sg.addColorStop(0, "rgba(255,255,255,0)");
+          sg.addColorStop(0.35, "rgba(255,255,255,0.45)");
+          sg.addColorStop(0.5, "rgba(255,255,255,0.92)");
+          sg.addColorStop(0.65, "rgba(255,255,255,0.45)");
+          sg.addColorStop(1, "rgba(255,255,255,0)");
+          sheenCtx.fillStyle = sg;
+          sheenCtx.fillRect(0, 0, STAGE_W, STAGE_H);
+          sheenCtx.globalCompositeOperation = "source-over";
+
+          wordLayerCtx.drawImage(sheenCanvas, 0, 0);
+        }
+
+        // As the particle storm sweeps left-to-right across the screen, dissolve words behind frontX!
+        if (isStormDissolve) {
+          const frontX = lerp(-150, STAGE_W + 180, smoothstep(stormFrontP));
+          wordLayerCtx.save();
+          wordLayerCtx.globalCompositeOperation = "destination-out";
+          const dg = wordLayerCtx.createLinearGradient(frontX - 240, 0, frontX + 40, 0);
+          dg.addColorStop(0, "rgba(0,0,0,1)");
+          dg.addColorStop(1, "rgba(0,0,0,0)");
+          wordLayerCtx.fillStyle = dg;
+          wordLayerCtx.fillRect(0, 0, STAGE_W, STAGE_H);
+          wordLayerCtx.restore();
+        }
+        sourceCanvas = wordLayerCanvas;
       }
 
       ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(wordLayerCanvas, 0, 0);
+      ctx.translate(stageOx + STAGE_W * 0.5 * stageScale, stageOy + STAGE_H * 0.5 * stageScale);
+      ctx.scale(camZoom, camZoom);
+      ctx.translate(-camFocusX * stageScale, -camFocusY * stageScale);
+      ctx.scale(stageScale, stageScale);
+      ctx.drawImage(sourceCanvas, 0, 0);
       ctx.restore();
 
       if (activeTip) {
@@ -1496,6 +1588,8 @@ const splashHtml = `<!DOCTYPE html>
     }
   }
 
+  window.__RENDER_FRAME__ = renderFrame;
+
   // ---- Lifecycle & Native Launcher Handshake ----
   if (frozenT !== null && !Number.isNaN(frozenT)) {
     logoPromise.then(() => {
@@ -1505,11 +1599,12 @@ const splashHtml = `<!DOCTYPE html>
     return;
   }
 
-  let startedAt = null;
+  let elapsed = 0;
+  let lastNow = null;
   let launchSignaled = false;
   let doneSignaled = false;
   let skipping = false;
-  let skipStart = 0;
+  let skipElapsed = 0;
 
   function signal(endpoint) {
     if (isStandalone) return;
@@ -1519,7 +1614,7 @@ const splashHtml = `<!DOCTYPE html>
   function triggerSkip() {
     if (skipping || doneSignaled) return;
     skipping = true;
-    skipStart = performance.now();
+    skipElapsed = 0;
     hintEl.classList.remove("show");
     if (!launchSignaled) {
       launchSignaled = true;
@@ -1527,37 +1622,35 @@ const splashHtml = `<!DOCTYPE html>
     }
   }
 
+  function restartStandalone() {
+    resetWordCache();
+    elapsed = 0;
+    lastNow = null;
+    skipping = false;
+    doneSignaled = false;
+    requestAnimationFrame(loop);
+  }
+
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
-      if (isStandalone) {
-        startedAt = performance.now();
-        skipping = false;
-        doneSignaled = false;
-        requestAnimationFrame(loop);
-      } else {
-        triggerSkip();
-      }
+      if (isStandalone) restartStandalone();
+      else triggerSkip();
     }
   });
   window.addEventListener("pointerdown", () => {
-    if (isStandalone) {
-      startedAt = performance.now();
-      skipping = false;
-      doneSignaled = false;
-      requestAnimationFrame(loop);
-    } else {
-      triggerSkip();
-    }
+    if (isStandalone) restartStandalone();
+    else triggerSkip();
   });
 
   let warmupFrames = 0;
   function loop(now) {
-    if (warmupFrames < 2) {
+    if (warmupFrames < 4) {
       warmupFrames++;
       renderFrame(0);
-      if (warmupFrames === 2) {
+      if (warmupFrames === 4) {
         signal("ready");
-        startedAt = now;
+        lastNow = now;
+        elapsed = 0;
         setTimeout(() => {
           if (!skipping && !doneSignaled) hintEl.classList.add("show");
         }, 1000);
@@ -1566,10 +1659,13 @@ const splashHtml = `<!DOCTYPE html>
       return;
     }
 
+    const dt = lastNow !== null ? Math.min(Math.max(0, (now - lastNow) / 1000), 0.05) : 0;
+    lastNow = now;
+
     if (skipping) {
-      const sp = clamp((now - skipStart) / 180, 0, 1);
-      const tCur = (skipStart - startedAt) / 1000;
-      renderFrame(Math.min(tCur, FADE_BEGIN));
+      skipElapsed += dt;
+      const sp = clamp(skipElapsed / 0.18, 0, 1);
+      renderFrame(Math.min(elapsed, FADE_BEGIN));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "rgba(0, 0, 0, " + smoothstep(sp) + ")";
       ctx.fillRect(0, 0, viewW, viewH);
@@ -1583,7 +1679,8 @@ const splashHtml = `<!DOCTYPE html>
       return;
     }
 
-    const t = (now - startedAt) / 1000;
+    elapsed += dt;
+    const t = elapsed;
     renderFrame(t);
 
     if (!launchSignaled && t >= LAUNCH_AT) {
