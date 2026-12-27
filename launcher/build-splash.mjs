@@ -63,7 +63,8 @@ function evalCubic(seg, t) {
 // Virtual 1920x1080 hero stage — bold & expressive for "welcome Onepage" ONLY
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const SCALE = 72;
+const X_SCALE = 78;
+const Y_SCALE = 68;
 const BASELINE_Y = STAGE_H * 0.54;
 
 const sentence = buildSentenceGlyphs();
@@ -75,8 +76,8 @@ let minX = Infinity;
 let maxX = -Infinity;
 const slantedWords = selectedWords.map((w) => {
   const pts = w.points.map(([gx, gy]) => {
-    const x = (gx + gy * SLANT) * SCALE;
-    const y = BASELINE_Y - gy * SCALE;
+    const x = (gx + gy * SLANT) * X_SCALE;
+    const y = BASELINE_Y - gy * Y_SCALE;
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     return [x, y];
@@ -131,12 +132,8 @@ function buildWordData(w) {
     samples.push({ x, y, u });
   }
 
-  // Dramatic calligraphic brush nib pressure:
-  //   - Bold downstrokes (~18-21px radius = 36-42px wide!)
-  //   - Delicate hairline upstrokes (~4-6px radius = 8-12px wide!)
-  //   - Extra ink press (顿笔) on high-curvature turns
-  //   - Tapered entry & exit brush tips
-  const baseRadius = 9.2;
+  // Silky expressive calligraphic brush nib pressure (~3.4:1 thick-to-thin contrast)
+  const baseRadius = 8.4;
   const radii = new Float64Array(N + 1);
   const kappas = new Float64Array(N + 1);
 
@@ -148,9 +145,8 @@ function buildWordData(w) {
     const dx = pNext.x - pPrev.x;
     const dy = pNext.y - pPrev.y;
     const len = Math.hypot(dx, dy) || 1;
-    const sinTheta = dy / len; // +1 going down, -1 going up
+    const sinTheta = dy / len;
 
-    // Local turning curvature (顿笔)
     const v1x = pCur.x - pPrev.x;
     const v1y = pCur.y - pPrev.y;
     const v2x = pNext.x - pCur.x;
@@ -164,25 +160,24 @@ function buildWordData(w) {
 
     let dirScale;
     if (sinTheta >= 0) {
-      dirScale = 1.0 + 0.54 * sinTheta;
+      dirScale = 1.0 + 0.48 * sinTheta;
     } else {
-      dirScale = 1.0 - 0.52 * Math.abs(sinTheta);
+      dirScale = 1.0 - 0.50 * Math.abs(sinTheta);
     }
-    const turnPress = 0.22 * Math.min(1, kappa * 9);
+    const turnPress = 0.14 * Math.min(1, kappa * 8);
 
     let r = baseRadius * (dirScale + turnPress);
 
-    // Entry & exit brush tip tapers
     const u = i / N;
     if (u < 0.045) {
       const f = u / 0.045;
-      r *= 0.24 + 0.88 * Math.sin(f * Math.PI * 0.5);
+      r *= 0.30 + 0.78 * Math.sin(f * Math.PI * 0.5);
     } else if (u > 0.94) {
       const f = (1 - u) / 0.06;
-      r *= 0.18 + 0.82 * Math.sin(f * Math.PI * 0.5);
+      r *= 0.24 + 0.76 * Math.sin(f * Math.PI * 0.5);
     }
 
-    radii[i] = Math.max(2.8, Math.min(16.8, r));
+    radii[i] = Math.max(3.6, Math.min(13.0, r));
 
     if (i > 0) {
       const segDx = samples[i].x - samples[i - 1].x;
@@ -194,12 +189,12 @@ function buildWordData(w) {
     }
   }
 
-  // Smooth radii slightly with 7-tap kernel for fluid ink transitions
+  // Smooth radii with 9-tap kernel for butter-smooth calligraphic transitions
   const smoothR = new Float64Array(N + 1);
   for (let i = 0; i <= N; i++) {
     let acc = 0;
     let cnt = 0;
-    for (let k = -3; k <= 3; k++) {
+    for (let k = -4; k <= 4; k++) {
       const idx = Math.max(0, Math.min(N, i + k));
       acc += radii[idx];
       cnt++;
@@ -475,112 +470,53 @@ const splashHtml = `<!DOCTYPE html>
     return { maxIdx: idx - 1, tipX: x, tipY: y, tipR: r, angle: ang, frac: f };
   }
 
-  // Build smoothed left/right offset edge polygon for variable-width ink brush ribbon
-  function drawBrushRibbon(g, w, state, widthMul, ox, oy, fillStyle, alpha, strokeStyle, strokeWidth) {
+  // Silky smooth round-capped variable-width brush pass (zero kinks, zero square caps)
+  function drawSmoothBrushPass(g, w, state, widthMul, ox, oy, strokeStyle, alpha) {
     const arr = w.packed;
     const endIdx = state.maxIdx;
-    if (endIdx < 2 && state.frac <= 0.001) return;
-
-    const leftPts = [];
-    const rightPts = [];
-    const step = 2;
-
-    const pushSample = (x, y, nx, ny, rad) => {
-      leftPts.push(x + ox + nx * rad, y + oy + ny * rad);
-      rightPts.push(x + ox - nx * rad, y + oy - ny * rad);
-    };
-
-    for (let i = 0; i <= endIdx; i += step) {
-      const iPrev = Math.max(0, i - 7);
-      const iNext = Math.min(w.count - 1, i + 7);
-      const tx = arr[iNext * 4] - arr[iPrev * 4];
-      const ty = arr[iNext * 4 + 1] - arr[iPrev * 4 + 1];
-      const tl = Math.hypot(tx, ty) || 1;
-      const nx = -ty / tl;
-      const ny = tx / tl;
-
-      const distFromTip = endIdx - i;
-      const tipBloom =
-        state.isActive && distFromTip < 18
-          ? 1 + 0.16 * Math.sin((1 - distFromTip / 18) * Math.PI)
-          : 1;
-      const rad = Math.max(1.2, arr[i * 4 + 2] * widthMul * tipBloom);
-      pushSample(arr[i * 4], arr[i * 4 + 1], nx, ny, rad);
-    }
-
-    // Exact active tip point
-    const nxTip = -Math.sin(state.angle);
-    const nyTip = Math.cos(state.angle);
-    const tipRad = Math.max(1.0, state.tipR * widthMul * (state.isActive ? 1.12 : 1));
-    pushSample(state.tipX, state.tipY, nxTip, nyTip, tipRad);
+    if (endIdx < 1 && state.frac <= 0.001) return;
 
     g.save();
     g.globalAlpha *= alpha;
-    g.beginPath();
-    g.moveTo(leftPts[0], leftPts[1]);
-    for (let k = 2; k < leftPts.length; k += 2) {
-      g.lineTo(leftPts[k], leftPts[k + 1]);
-    }
-    // Rounded tip cap
-    g.arc(
-      state.tipX + ox,
-      state.tipY + oy,
-      tipRad,
-      state.angle - Math.PI * 0.5,
-      state.angle + Math.PI * 0.5,
-    );
-    for (let k = rightPts.length - 2; k >= 0; k -= 2) {
-      g.lineTo(rightPts[k], rightPts[k + 1]);
-    }
-    g.closePath();
-
-    if (fillStyle) {
-      g.fillStyle = fillStyle;
-      g.fill("nonzero");
-    }
-    if (strokeStyle && strokeWidth > 0) {
-      g.strokeStyle = strokeStyle;
-      g.lineWidth = strokeWidth;
-      g.lineJoin = "round";
-      g.stroke();
-    }
-    g.restore();
-  }
-
-  // Draw delicate dry-brush (飞白) & wet-ink bristle strands following normal offsets
-  function drawBristleStrands(g, w, state, normOffset, widthPx, color, alpha, dashPattern) {
-    const arr = w.packed;
-    const endIdx = state.maxIdx;
-    if (endIdx < 4) return;
-
-    g.save();
-    g.globalAlpha *= alpha;
-    g.strokeStyle = color;
-    g.lineWidth = widthPx;
+    g.strokeStyle = strokeStyle;
     g.lineCap = "round";
     g.lineJoin = "round";
-    if (dashPattern) g.setLineDash(dashPattern);
 
-    g.beginPath();
-    let started = false;
-    for (let i = 0; i <= endIdx; i += 3) {
-      const iPrev = Math.max(0, i - 7);
-      const iNext = Math.min(w.count - 1, i + 7);
-      const tx = arr[iNext * 4] - arr[iPrev * 4];
-      const ty = arr[iNext * 4 + 1] - arr[iPrev * 4 + 1];
-      const tl = Math.hypot(tx, ty) || 1;
-      const nx = -ty / tl;
-      const ny = tx / tl;
-      const off = arr[i * 4 + 2] * normOffset;
-      const px = arr[i * 4] + nx * off;
-      const py = arr[i * 4 + 1] + ny * off;
-      if (!started) {
-        g.moveTo(px, py);
-        started = true;
-      } else {
-        g.lineTo(px, py);
+    let i = 0;
+    while (i < endIdx) {
+      const rBase = arr[i * 4 + 2];
+      const distFromTip = endIdx - i;
+      const tipBloom =
+        state.isActive && distFromTip < 16
+          ? 1 + 0.14 * Math.sin((1 - distFromTip / 16) * Math.PI)
+          : 1;
+      g.lineWidth = Math.max(0.8, rBase * widthMul * tipBloom);
+      g.beginPath();
+      g.moveTo(arr[i * 4] + ox, arr[i * 4 + 1] + oy);
+      let j = Math.min(endIdx, i + 2);
+      const maxChunk = Math.min(endIdx, i + 8);
+      while (j <= maxChunk) {
+        g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
+        const curR = arr[j * 4 + 2];
+        if (Math.abs(curR - rBase) > 0.22 || (state.isActive && endIdx - j < 16)) {
+          break;
+        }
+        j += 2;
+        if (j > maxChunk && j - 2 < maxChunk) {
+          j = maxChunk;
+          g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
+          break;
+        }
       }
+      g.stroke();
+      i = j;
     }
+
+    const lastI = endIdx * 4;
+    g.lineWidth = Math.max(0.8, state.tipR * widthMul * (state.isActive ? 1.08 : 1));
+    g.beginPath();
+    g.moveTo(arr[lastI] + ox, arr[lastI + 1] + oy);
+    g.lineTo(state.tipX + ox, state.tipY + oy);
     g.stroke();
     g.restore();
   }
@@ -592,19 +528,19 @@ const splashHtml = `<!DOCTYPE html>
 
     g.save();
     g.globalAlpha = masterAlpha;
-    // 1. Watercolor ink-bleed halo (彩墨晕染)
-    drawBrushRibbon(g, w, state, 1.72, 0, 0, prismGrad, 0.11, null, 0);
-    drawBrushRibbon(g, w, state, 1.30, 0, 0, prismGrad, 0.20, null, 0);
-    // 2. Graphic ink shadow (墨骨立体)
-    drawBrushRibbon(g, w, state, 1.07, 3.0, 5.5, "#050710", 0.65, null, 0);
-    // 3. Dark calligraphic outer rim UNDER fill (zero internal hairpin crease lines!)
-    drawBrushRibbon(g, w, state, 1.11, 0, 0, "#0e1324", 0.78, null, 0);
-    // 4. Main bold colorful ink body
-    drawBrushRibbon(g, w, state, 1.0, 0, 0, prismGrad, 1.0, null, 0);
-    // 5. Dry-brush 飞白 texture & wet-ink bristle sheen
-    drawBristleStrands(g, w, state, 0.16, 1.8, "rgba(10, 14, 28, 0.24)", 1.0, [18, 10, 6, 14]);
-    drawBristleStrands(g, w, state, -0.36, 2.0, "rgba(255, 255, 255, 0.48)", 1.0, null);
-    drawBristleStrands(g, w, state, 0.38, 1.0, "rgba(255, 255, 255, 0.22)", 1.0, [14, 18]);
+    // 1. Wide soft watercolor ink-bleed aura
+    drawSmoothBrushPass(g, w, state, 3.0, 0, 0, prismGrad, 0.11);
+    // 2. Medium colorful ink wash
+    drawSmoothBrushPass(g, w, state, 2.35, 0, 0, prismGrad, 0.20);
+    // 3. Soft deep drop shadow
+    drawSmoothBrushPass(g, w, state, 2.15, 1.5, 5.5, "#04060e", 0.58);
+    // 4. Clean dark-ink framing silhouette
+    drawSmoothBrushPass(g, w, state, 2.16, 0, 0, "#0d1222", 0.90);
+    // 5. Lush bold colorful wet-ink body
+    drawSmoothBrushPass(g, w, state, 1.92, 0, 0, prismGrad, 1.0);
+    // 6. Sleek continuous wet-ink glossy highlight + fine specular core
+    drawSmoothBrushPass(g, w, state, 0.44, -1.5, -2.2, "rgba(255,255,255,0.52)", 1.0);
+    drawSmoothBrushPass(g, w, state, 0.16, -1.7, -2.5, "rgba(255,255,255,0.82)", 1.0);
     g.restore();
 
     return state;
@@ -612,19 +548,19 @@ const splashHtml = `<!DOCTYPE html>
 
   // ---------------- Deterministic Ink Splatters & Particle Systems ----------------
 
-  // 1. Calligraphic Ink Splatter Droplets (飞墨墨点) popped off turns
+  // 1. Calligraphic Ink Splatter Droplets (9 tasteful droplets per word)
   const INK_DROPS = [];
   for (let wi = 0; wi < WORDS.length; wi++) {
     const w = WORDS[wi];
-    const dropCount = 24;
+    const dropCount = 9;
     for (let k = 0; k < dropCount; k++) {
-      const frac = 0.04 + (k / dropCount) * 0.92;
+      const frac = 0.06 + (k / dropCount) * 0.88;
       const st = wordStateAt(w, frac);
-      const seed = wi * 73 + k * 11 + 5;
+      const seed = wi * 73 + k * 17 + 5;
       const h1 = hash01(seed * 1.17);
       const h2 = hash01(seed * 2.53);
       const h3 = hash01(seed * 3.91);
-      const dist = 12 + h1 * 34;
+      const dist = 24 + h1 * 34;
       const ang = st.angle + (h2 - 0.5) * 2.4;
       const dx = Math.cos(ang) * dist;
       const dy = Math.sin(ang) * dist + (h3 - 0.3) * 14;
@@ -634,7 +570,7 @@ const splashHtml = `<!DOCTYPE html>
         y0: st.tipY,
         x1: st.tipX + dx,
         y1: st.tipY + dy,
-        r: 1.6 + h3 * 4.4,
+        r: 1.4 + h3 * 2.6,
         col: sampleSpectrumColor(st.tipX + dx),
       });
     }
@@ -1426,7 +1362,7 @@ const splashHtml = `<!DOCTYPE html>
         sheenCtx.scale(stageScale, stageScale);
         for (const w of WORDS) {
           const st = wordStateAt(w, 1);
-          drawBrushRibbon(sheenCtx, w, st, 1.0, 0, 0, "#ffffff", 1, null, 0);
+          drawSmoothBrushPass(sheenCtx, w, st, 1.92, 0, 0, "#ffffff", 1);
         }
         sheenCtx.globalCompositeOperation = "source-in";
         const sx = lerp(180, STAGE_W - 180, easeInOutCubic(sp));
