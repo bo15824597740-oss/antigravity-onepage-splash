@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSentenceGlyphs, SLANT } from "../generator/glyphs.mjs";
+import { buildWelcomeOnepageCopperplate, COPPERPLATE_SLANT } from "../generator/glyphs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_HTML = path.join(__dirname, "splash.html");
@@ -60,23 +60,21 @@ function evalCubic(seg, t) {
   ];
 }
 
-// Virtual 1920x1080 hero stage — bold & expressive for "welcome Onepage" ONLY
+// Virtual 1920x1080 hero stage — editorial copperplate "Welcome Onepage"
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const X_SCALE = 78;
-const Y_SCALE = 68;
-const BASELINE_Y = STAGE_H * 0.54;
+const X_SCALE = 82;
+const Y_SCALE = 76;
+const BASELINE_Y = STAGE_H * 0.56;
 
-const sentence = buildSentenceGlyphs();
-const selectedWords = sentence.words.filter(
-  (w) => w.text === "welcome" || w.text === "Onepage",
-);
+const sentence = buildWelcomeOnepageCopperplate();
+const selectedWords = sentence.words;
 
 let minX = Infinity;
 let maxX = -Infinity;
 const slantedWords = selectedWords.map((w) => {
   const pts = w.points.map(([gx, gy]) => {
-    const x = (gx + gy * SLANT) * X_SCALE;
+    const x = (gx + gy * COPPERPLATE_SLANT) * X_SCALE;
     const y = BASELINE_Y - gy * Y_SCALE;
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
@@ -132,8 +130,8 @@ function buildWordData(w) {
     samples.push({ x, y, u });
   }
 
-  // Silky expressive calligraphic brush nib pressure (~3.4:1 thick-to-thin contrast)
-  const baseRadius = 8.4;
+  // Editorial copperplate nib pressure (~3.7:1 thick-to-thin spun-glass contrast)
+  const baseRadius = 5.5;
   const radii = new Float64Array(N + 1);
   const kappas = new Float64Array(N + 1);
 
@@ -160,24 +158,24 @@ function buildWordData(w) {
 
     let dirScale;
     if (sinTheta >= 0) {
-      dirScale = 1.0 + 0.48 * sinTheta;
+      dirScale = 1.0 + 0.52 * sinTheta;
     } else {
-      dirScale = 1.0 - 0.50 * Math.abs(sinTheta);
+      dirScale = 1.0 - 0.54 * Math.abs(sinTheta);
     }
-    const turnPress = 0.14 * Math.min(1, kappa * 8);
+    const turnPress = 0.10 * Math.min(1, kappa * 7);
 
     let r = baseRadius * (dirScale + turnPress);
 
     const u = i / N;
     if (u < 0.045) {
       const f = u / 0.045;
-      r *= 0.30 + 0.78 * Math.sin(f * Math.PI * 0.5);
+      r *= 0.36 + 0.72 * Math.sin(f * Math.PI * 0.5);
     } else if (u > 0.94) {
       const f = (1 - u) / 0.06;
-      r *= 0.24 + 0.76 * Math.sin(f * Math.PI * 0.5);
+      r *= 0.28 + 0.72 * Math.sin(f * Math.PI * 0.5);
     }
 
-    radii[i] = Math.max(3.6, Math.min(13.0, r));
+    radii[i] = Math.max(2.3, Math.min(8.6, r));
 
     if (i > 0) {
       const segDx = samples[i].x - samples[i - 1].x;
@@ -241,26 +239,34 @@ const wordsData = slantedWords.map(buildWordData);
 //  11.20 - 12.60: Zoom-through-to-vanish (1.0x -> 6.2x) + portal ripple rings + radial warp particles
 //  12.15 - 12.85: Fade to #000000 -> launch reveal!
 wordsData[0].begin = 2.2;
-wordsData[0].dur = 3.0;
-wordsData[0].end = 5.2;
+wordsData[0].dur = 1.05;
+wordsData[0].end = 3.25;
 
-wordsData[1].begin = 5.4;
-wordsData[1].dur = 3.4;
-wordsData[1].end = 8.8;
+wordsData[1].begin = 3.35;
+wordsData[1].dur = 2.1;
+wordsData[1].end = 5.45;
+
+wordsData[2].begin = 5.65;
+wordsData[2].dur = 0.8;
+wordsData[2].end = 6.45;
+
+wordsData[3].begin = 6.55;
+wordsData[3].dur = 2.3;
+wordsData[3].end = 8.85;
 
 const DRAW_START = 2.2;
-const SWEEP_BEGIN = 8.8;
+const SWEEP_BEGIN = 8.85;
 const SWEEP_DUR = 0.45;
-const STORM_BEGIN = 9.15;
-const STORM_END = 11.0;
-const LOGO_IN_BEGIN = 10.3;
-const LOGO_IN_END = 11.0;
-const LOGO_SHEEN_BEGIN = 10.65;
+const STORM_BEGIN = 9.2;
+const STORM_END = 11.05;
+const LOGO_IN_BEGIN = 10.35;
+const LOGO_IN_END = 11.05;
+const LOGO_SHEEN_BEGIN = 10.7;
 const LOGO_SHEEN_DUR = 0.55;
-const LOGO_ZOOM_BEGIN = 11.2;
-const LOGO_ZOOM_END = 12.6;
-const FADE_BEGIN = 12.15;
-const TOTAL_DUR = 12.85;
+const LOGO_ZOOM_BEGIN = 11.25;
+const LOGO_ZOOM_END = 12.65;
+const FADE_BEGIN = 12.2;
+const TOTAL_DUR = 12.9;
 const LAUNCH_AT = 7.6;
 
 const splashHtml = `<!DOCTYPE html>
@@ -395,14 +401,15 @@ const splashHtml = `<!DOCTYPE html>
   };
   const easeOutQuint = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 5);
 
+  // Official Antigravity logo color palette
   const SPECTRUM_STOPS = [
-    [0.00, [255, 90, 54]],   // #ff5a36 vibrant coral
-    [0.18, [255, 190, 46]],  // #ffbe2e sunlit gold
-    [0.36, [40, 224, 128]],  // #28e080 jade emerald
-    [0.54, [0, 212, 255]],   // #00d4ff electric cyan
-    [0.72, [75, 123, 255]],  // #4b7bff Antigravity cobalt
-    [0.88, [162, 89, 255]],  // #a259ff vivid violet
-    [1.00, [255, 79, 163]],  // #ff4fa3 neon magenta
+    [0.00, [56, 168, 255]],  // #38a8ff cerulean azure
+    [0.18, [92, 200, 108]],  // #5cc86c emerald-lime
+    [0.36, [244, 200, 60]],  // #f4c83c sunlit gold
+    [0.52, [255, 109, 46]],  // #ff6d2e sunset orange-coral
+    [0.68, [240, 83, 86]],   // #f05356 warm coral-red
+    [0.84, [79, 120, 255]],  // #4f78ff Antigravity cobalt
+    [1.00, [52, 120, 255]],  // #3478ff electric azure
   ];
 
   // Pre-rendered 32x32 rainbow glow sprites for ultra-fast 60fps particle storm
@@ -521,62 +528,123 @@ const splashHtml = `<!DOCTYPE html>
     g.restore();
   }
 
-  function renderInkBrushWord(g, w, p, prismGrad, masterAlpha) {
+  // Hollow translucent dark-glass interior core (skipped gently on fine hairlines)
+  function drawHollowGlassCorePass(g, w, state, widthMul, ox, oy, strokeStyle, alpha) {
+    const arr = w.packed;
+    const endIdx = state.maxIdx;
+    if (endIdx < 1 && state.frac <= 0.001) return;
+
+    g.save();
+    g.strokeStyle = strokeStyle;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+
+    let i = 0;
+    while (i < endIdx) {
+      const rBase = arr[i * 4 + 2];
+      const coreFade = clamp((rBase - 2.9) / 1.4, 0, 1);
+      let j = Math.min(endIdx, i + 2);
+      if (coreFade <= 0.02) {
+        i = j;
+        continue;
+      }
+      g.globalAlpha = alpha * coreFade;
+      g.lineWidth = Math.max(0.5, rBase * 2 * widthMul);
+      g.beginPath();
+      g.moveTo(arr[i * 4] + ox, arr[i * 4 + 1] + oy);
+      const maxChunk = Math.min(endIdx, i + 6);
+      while (j <= maxChunk) {
+        g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
+        const curR = arr[j * 4 + 2];
+        if (Math.abs(curR - rBase) > 0.20 || curR <= 2.9) break;
+        j += 2;
+        if (j > maxChunk && j - 2 < maxChunk) {
+          j = maxChunk;
+          g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
+          break;
+        }
+      }
+      g.stroke();
+      i = j;
+    }
+    g.restore();
+  }
+
+  // 3D Translucent Crystal Dewdrop Bead on capital "W" entrance curl
+  function renderCrystalBead(g, x, y, appear, agCol) {
+    if (appear <= 0.01) return;
+    const r = 9.6 * easeOutCubic(appear);
+    g.save();
+    g.translate(x, y);
+    g.globalAlpha = appear;
+
+    const halo = g.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.5);
+    halo.addColorStop(0, agCol.rgba(0.45));
+    halo.addColorStop(0.55, agCol.rgba(0.14));
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(0, 0, r * 2.5, 0, Math.PI * 2);
+    g.fill();
+
+    // Translucent dark-glass body
+    const body = g.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.1, 0, 0, r);
+    body.addColorStop(0, "rgba(65, 92, 138, 0.72)");
+    body.addColorStop(0.6, "rgba(18, 28, 48, 0.88)");
+    body.addColorStop(0.88, agCol.rgba(0.75));
+    body.addColorStop(1, "rgba(245, 250, 255, 0.96)");
+    g.fillStyle = body;
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.fill();
+
+    // Fresnel rim
+    g.strokeStyle = "rgba(240, 248, 255, 0.92)";
+    g.lineWidth = 1.35;
+    g.stroke();
+
+    // Bottom-right internal caustic crescent
+    g.strokeStyle = agCol.rgba(0.85);
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.arc(0, 0, r * 0.72, 0.15, 1.35);
+    g.stroke();
+
+    // Sharp upper-left specular dot
+    g.fillStyle = "rgba(255, 255, 255, 0.98)";
+    g.beginPath();
+    g.arc(-r * 0.36, -r * 0.36, r * 0.24, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  // Antigravity-Colored Blown-Glass Shader (hollow translucent glass interior + gleaming Fresnel rim)
+  function renderCrystalGlassWord(g, w, p, agGrad, masterAlpha) {
     if (p <= 0 || masterAlpha <= 0.005) return null;
     const state = wordStateAt(w, p);
     state.isActive = p > 0 && p < 0.999;
 
     g.save();
     g.globalAlpha = masterAlpha;
-    // 1. Wide soft watercolor ink-bleed aura
-    drawSmoothBrushPass(g, w, state, 3.0, 0, 0, prismGrad, 0.11);
-    // 2. Medium colorful ink wash
-    drawSmoothBrushPass(g, w, state, 2.35, 0, 0, prismGrad, 0.20);
-    // 3. Soft deep drop shadow
-    drawSmoothBrushPass(g, w, state, 2.15, 1.5, 5.5, "#04060e", 0.58);
-    // 4. Clean dark-ink framing silhouette
-    drawSmoothBrushPass(g, w, state, 2.16, 0, 0, "#0d1222", 0.90);
-    // 5. Lush bold colorful wet-ink body
-    drawSmoothBrushPass(g, w, state, 1.92, 0, 0, prismGrad, 1.0);
-    // 6. Sleek continuous wet-ink glossy highlight + fine specular core
-    drawSmoothBrushPass(g, w, state, 0.44, -1.5, -2.2, "rgba(255,255,255,0.52)", 1.0);
-    drawSmoothBrushPass(g, w, state, 0.16, -1.7, -2.5, "rgba(255,255,255,0.82)", 1.0);
+    // 1. Soft Antigravity-colored outer glass bloom + tighter luminous halo
+    drawSmoothBrushPass(g, w, state, 2.75 * 2, 0, 0, agGrad, 0.13);
+    drawSmoothBrushPass(g, w, state, 1.65 * 2, 0, 0, agGrad, 0.24);
+    // 2. Crisp Antigravity-colored Fresnel glass outer shell + crystalline rim highlight
+    drawSmoothBrushPass(g, w, state, 1.02 * 2, 0, 0, agGrad, 0.96);
+    drawSmoothBrushPass(g, w, state, 1.0 * 2, 0, 0, "rgba(255,255,255,0.34)", 1.0);
+    // 3. Hollow translucent dark-glass interior core + inner tinted refraction
+    drawHollowGlassCorePass(g, w, state, 0.62, 0.5, 0.8, "#0c1326", 0.74 * masterAlpha);
+    drawHollowGlassCorePass(g, w, state, 0.36, 0.4, 0.6, agGrad, 0.28 * masterAlpha);
+    // 4. Razor pure-white top-left specular caustic ridge
+    drawSmoothBrushPass(g, w, state, 0.18 * 2, -1.3, -1.6, "rgba(255,255,255,0.92)", 1.0);
     g.restore();
 
     return state;
   }
 
-  // ---------------- Deterministic Ink Splatters & Particle Systems ----------------
+  // ---------------- Deterministic Particle Systems ----------------
 
-  // 1. Calligraphic Ink Splatter Droplets (9 tasteful droplets per word)
-  const INK_DROPS = [];
-  for (let wi = 0; wi < WORDS.length; wi++) {
-    const w = WORDS[wi];
-    const dropCount = 9;
-    for (let k = 0; k < dropCount; k++) {
-      const frac = 0.06 + (k / dropCount) * 0.88;
-      const st = wordStateAt(w, frac);
-      const seed = wi * 73 + k * 17 + 5;
-      const h1 = hash01(seed * 1.17);
-      const h2 = hash01(seed * 2.53);
-      const h3 = hash01(seed * 3.91);
-      const dist = 24 + h1 * 34;
-      const ang = st.angle + (h2 - 0.5) * 2.4;
-      const dx = Math.cos(ang) * dist;
-      const dy = Math.sin(ang) * dist + (h3 - 0.3) * 14;
-      INK_DROPS.push({
-        emitT: w.begin + frac * w.dur,
-        x0: st.tipX,
-        y0: st.tipY,
-        x1: st.tipX + dx,
-        y1: st.tipY + dy,
-        r: 1.4 + h3 * 2.6,
-        col: sampleSpectrumColor(st.tipX + dx),
-      });
-    }
-  }
-
-  // 2. Ambient + Brush-Wind Colorful Stream Particles (active 0.2s .. 9.6s)
+  // 2. Ambient + Wind Stream Antigravity-Colored Particles (subtle during writing)
   const WIND_STREAM = [];
   for (let i = 0; i < 150; i++) {
     const h1 = hash01(i * 1.7 + 3);
@@ -593,16 +661,16 @@ const splashHtml = `<!DOCTYPE html>
       phase: h4 * Math.PI * 2,
       size: 2.0 + h1 * 5.0,
       streak: h3 > 0.58,
-      alpha: 0.14 + h4 * 0.28,
+      alpha: (0.14 + h4 * 0.28) * 0.45,
       col: sampleSpectrumColor(180 + h1 * 1560),
     });
   }
 
-  // 3. Brush-Tip Whipping Sparks (76 sparks flung off moving nib)
+  // 3. Brush-Tip Whipping Sparks (flung off moving nib across all 4 strokes)
   const BRUSH_SPARKS = [];
   for (let wi = 0; wi < WORDS.length; wi++) {
     const w = WORDS[wi];
-    const count = 38;
+    const count = wi === 0 || wi === 2 ? 16 : 28;
     for (let k = 0; k < count; k++) {
       const frac = 0.02 + (k / count) * 0.96;
       const st = wordStateAt(w, frac);
@@ -615,10 +683,10 @@ const splashHtml = `<!DOCTYPE html>
         emitT: w.begin + frac * w.dur,
         x: st.tipX + (h1 - 0.5) * 14,
         y: st.tipY + (h2 - 0.5) * 14,
-        life: 0.8 + h3 * 0.55,
-        vx: 22 + h1 * 58,
-        vy: -24 - h2 * 44,
-        size: 2.2 + h4 * 4.2,
+        life: 0.75 + h3 * 0.45,
+        vx: 18 + h1 * 48,
+        vy: -20 - h2 * 38,
+        size: 1.8 + h4 * 3.4,
         star: h3 > 0.65,
         rot: h4 * Math.PI,
         col: sampleSpectrumColor(st.tipX),
@@ -626,11 +694,12 @@ const splashHtml = `<!DOCTYPE html>
     }
   }
 
-  // 4. Letter-Shatter Rainbow Particles (260 sampled along welcome Onepage!)
+  // 4. Letter-Shatter Antigravity-Spectrum Particles (260 sampled across W, elcome, O, nepage!)
   const LETTER_PARTICLES = [];
+  const lpCounts = [55, 85, 40, 80];
   for (let wi = 0; wi < WORDS.length; wi++) {
     const w = WORDS[wi];
-    const count = 130;
+    const count = lpCounts[wi] || 65;
     for (let k = 0; k < count; k++) {
       const frac = k / (count - 1);
       const st = wordStateAt(w, frac);
@@ -797,7 +866,7 @@ const splashHtml = `<!DOCTYPE html>
     const petalScale = lerp(0.2, 1.0, petalBloom) * lerp(1.0, 0.08, petalFold);
     const petalAlpha = appear * (1 - petalFold);
     if (petalAlpha > 0.01) {
-      const palette = ["#ff5a36", "#ffbe2e", "#28e080", "#00d4ff", "#4b7bff", "#a259ff"];
+      const palette = ["#38a8ff", "#5cc86c", "#f4c83c", "#ff6d2e", "#f05356", "#4f78ff"];
       g.save();
       g.globalAlpha = petalAlpha * 0.66;
       g.scale(petalScale, petalScale);
@@ -973,10 +1042,10 @@ const splashHtml = `<!DOCTYPE html>
       const gustAlpha = Math.sin(clamp(stP / 0.88, 0, 1) * Math.PI);
       if (gustAlpha > 0.01) {
         const gustGrads = [
-          ["#ff5a36", "#ffbe2e", "#28e080"],
-          ["#00d4ff", "#4b7bff", "#a259ff"],
-          ["#28e080", "#00d4ff", "#ff4fa3"],
-          ["#ffbe2e", "#ff4fa3", "#4b7bff"],
+          ["#38a8ff", "#5cc86c", "#f4c83c"],
+          ["#f4c83c", "#ff6d2e", "#f05356"],
+          ["#38a8ff", "#4f78ff", "#ff6d2e"],
+          ["#5cc86c", "#38a8ff", "#4f78ff"],
         ];
         for (let k = 0; k < 4; k++) {
           const gp = clamp((stP - k * 0.05) / 0.72, 0, 1);
@@ -1207,24 +1276,24 @@ const splashHtml = `<!DOCTYPE html>
 
     g.save();
     g.globalAlpha = bgAlpha;
-    g.fillStyle = "#070912";
+    g.fillStyle = "#030408";
     g.fillRect(0, 0, viewW, viewH);
 
     const cx = viewW * (0.5 + panNormX * 0.07);
     const cy = viewH * 0.49;
     const rad = Math.max(viewW, viewH) * 0.64;
     const bgGrad = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    bgGrad.addColorStop(0, "rgba(28, 38, 78, 0.88)");
-    bgGrad.addColorStop(0.38, "rgba(15, 21, 44, 0.52)");
-    bgGrad.addColorStop(1, "rgba(7, 9, 16, 0)");
+    bgGrad.addColorStop(0, "rgba(18, 28, 56, 0.85)");
+    bgGrad.addColorStop(0.38, "rgba(10, 15, 32, 0.50)");
+    bgGrad.addColorStop(1, "rgba(3, 4, 8, 0)");
     g.fillStyle = bgGrad;
     g.fillRect(0, 0, viewW, viewH);
 
-    // Subtle ink-paper warm/indigo radial atmosphere
+    // Subtle cobalt-amber ambient atmosphere
     const aura = g.createRadialGradient(cx, cy, 0, cx, cy, rad * 0.58);
-    aura.addColorStop(0, "rgba(139, 124, 255, 0.14)");
-    aura.addColorStop(0.55, "rgba(98, 84, 216, 0.05)");
-    aura.addColorStop(1, "rgba(7, 9, 16, 0)");
+    aura.addColorStop(0, "rgba(64, 138, 255, 0.12)");
+    aura.addColorStop(0.55, "rgba(79, 120, 255, 0.04)");
+    aura.addColorStop(1, "rgba(3, 4, 8, 0)");
     g.fillStyle = aura;
     g.fillRect(0, 0, viewW, viewH);
 
@@ -1305,9 +1374,15 @@ const splashHtml = `<!DOCTYPE html>
       wordLayerCtx.translate(-camFocusX * stageScale, -camFocusY * stageScale);
       wordLayerCtx.scale(stageScale, stageScale);
 
-      const prismGrad = wordLayerCtx.createLinearGradient(180, 0, 1740, 0);
+      const agGrad = wordLayerCtx.createLinearGradient(180, 0, 1740, 0);
       for (const [stop, rgb] of SPECTRUM_STOPS) {
-        prismGrad.addColorStop(stop, "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")");
+        agGrad.addColorStop(stop, "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")");
+      }
+
+      // Render 3D crystal dewdrop bead on capital "W" entrance curl
+      if (t >= DRAW_START) {
+        const beadAppear = smoothstep((t - DRAW_START) / 0.25);
+        renderCrystalBead(wordLayerCtx, w0x, w0y, beadAppear, sampleSpectrumColor(w0x));
       }
 
       let activeTip = null;
@@ -1315,14 +1390,14 @@ const splashHtml = `<!DOCTYPE html>
         const w = WORDS[i];
         if (t >= w.begin) {
           const p = clamp((t - w.begin) / w.dur, 0, 1);
-          const st = renderInkBrushWord(wordLayerCtx, w, p, prismGrad, 1.0);
-          if (st && t <= w.end + 0.25) {
+          const st = renderCrystalGlassWord(wordLayerCtx, w, p, agGrad, 1.0);
+          if (st && t <= w.end + 0.22) {
             let tipAlpha = 1;
             let tipScale = 1;
-            if (i > 0 && t < w.begin + 0.1) tipAlpha = smoothstep((t - w.begin) / 0.1);
-            if (t > w.end - 0.1) {
-              const outDur = i === WORDS.length - 1 ? 0.28 : 0.16;
-              const outP = clamp((t - (w.end - 0.1)) / outDur, 0, 1);
+            if (i > 0 && t < w.begin + 0.08) tipAlpha = smoothstep((t - w.begin) / 0.08);
+            if (t > w.end - 0.08) {
+              const outDur = i === WORDS.length - 1 ? 0.26 : 0.12;
+              const outP = clamp((t - (w.end - 0.08)) / outDur, 0, 1);
               tipAlpha = Math.min(tipAlpha, 1 - smoothstep(outP));
               if (i === WORDS.length - 1) tipScale = lerp(1, 0.45, smoothstep(outP));
             }
@@ -1330,29 +1405,14 @@ const splashHtml = `<!DOCTYPE html>
               activeTip = { x: st.tipX, y: st.tipY, alpha: tipAlpha, scale: tipScale, angle: -0.62 };
             }
           }
-        } else if (i > 0 && t >= w.begin - 0.09) {
-          const preAlpha = smoothstep((t - (w.begin - 0.09)) / 0.09) * 0.85;
+        } else if (i > 0 && t >= w.begin - 0.07) {
+          const preAlpha = smoothstep((t - (w.begin - 0.07)) / 0.07) * 0.85;
           activeTip = { x: w.packed[0], y: w.packed[1], alpha: preAlpha, scale: 0.92, angle: -0.62 };
         }
       }
-
-      // Render graphic ink splatter droplets popping off brush turns
-      for (const dr of INK_DROPS) {
-        if (t < dr.emitT) continue;
-        const pop = easeOutCubic(clamp((t - dr.emitT) / 0.22, 0, 1));
-        const dx = lerp(dr.x0, dr.x1, pop);
-        const dy = lerp(dr.y0, dr.y1, pop);
-        wordLayerCtx.save();
-        wordLayerCtx.globalAlpha = 0.88 * pop;
-        wordLayerCtx.fillStyle = dr.col.css;
-        wordLayerCtx.beginPath();
-        wordLayerCtx.arc(dx, dy, dr.r * pop, 0, Math.PI * 2);
-        wordLayerCtx.fill();
-        wordLayerCtx.restore();
-      }
       wordLayerCtx.restore();
 
-      // Masked wet-ink sheen sweep across "welcome Onepage" (source-in!)
+      // Masked crystal sheen sweep across "Welcome Onepage" (source-in!)
       if (t >= SWEEP_BEGIN && t <= SWEEP_BEGIN + SWEEP_DUR) {
         const sp = clamp((t - SWEEP_BEGIN) / SWEEP_DUR, 0, 1);
         sheenCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1362,7 +1422,7 @@ const splashHtml = `<!DOCTYPE html>
         sheenCtx.scale(stageScale, stageScale);
         for (const w of WORDS) {
           const st = wordStateAt(w, 1);
-          drawSmoothBrushPass(sheenCtx, w, st, 1.92, 0, 0, "#ffffff", 1);
+          drawSmoothBrushPass(sheenCtx, w, st, 1.02 * 2, 0, 0, "#ffffff", 1);
         }
         sheenCtx.globalCompositeOperation = "source-in";
         const sx = lerp(180, STAGE_W - 180, easeInOutCubic(sp));
