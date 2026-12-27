@@ -60,11 +60,11 @@ function evalCubic(seg, t) {
   ];
 }
 
-// Virtual 1920x1080 hero stage — editorial copperplate "Welcome Onepage"
+// Virtual 1920x1080 hero stage — wide editorial copperplate "Welcome Onepage"
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const X_SCALE = 82;
-const Y_SCALE = 76;
+const X_SCALE = 72;
+const Y_SCALE = 74;
 const BASELINE_Y = STAGE_H * 0.56;
 
 const sentence = buildWelcomeOnepageCopperplate();
@@ -131,7 +131,7 @@ function buildWordData(w) {
   }
 
   // Editorial copperplate nib pressure (~3.7:1 thick-to-thin spun-glass contrast)
-  const baseRadius = 5.5;
+  const baseRadius = 5.4;
   const radii = new Float64Array(N + 1);
   const kappas = new Float64Array(N + 1);
 
@@ -175,7 +175,7 @@ function buildWordData(w) {
       r *= 0.28 + 0.72 * Math.sin(f * Math.PI * 0.5);
     }
 
-    radii[i] = Math.max(2.3, Math.min(8.6, r));
+    radii[i] = Math.max(2.2, Math.min(8.4, r));
 
     if (i > 0) {
       const segDx = samples[i].x - samples[i - 1].x;
@@ -542,7 +542,7 @@ const splashHtml = `<!DOCTYPE html>
     let i = 0;
     while (i < endIdx) {
       const rBase = arr[i * 4 + 2];
-      const coreFade = clamp((rBase - 2.9) / 1.4, 0, 1);
+      const coreFade = clamp((rBase - 2.8) / 1.5, 0, 1);
       let j = Math.min(endIdx, i + 2);
       if (coreFade <= 0.02) {
         i = j;
@@ -556,7 +556,7 @@ const splashHtml = `<!DOCTYPE html>
       while (j <= maxChunk) {
         g.lineTo(arr[j * 4] + ox, arr[j * 4 + 1] + oy);
         const curR = arr[j * 4 + 2];
-        if (Math.abs(curR - rBase) > 0.20 || curR <= 2.9) break;
+        if (Math.abs(curR - rBase) > 0.20 || curR <= 2.8) break;
         j += 2;
         if (j > maxChunk && j - 2 < maxChunk) {
           j = maxChunk;
@@ -570,47 +570,47 @@ const splashHtml = `<!DOCTYPE html>
     g.restore();
   }
 
-  // 3D Translucent Crystal Dewdrop Bead on capital "W" entrance curl
-  function renderCrystalBead(g, x, y, appear, agCol) {
+  // 3D Translucent Frosted Crystal Dewdrop Bead on capital "W" entrance curl
+  function renderCrystalBead(g, x, y, appear) {
     if (appear <= 0.01) return;
-    const r = 9.6 * easeOutCubic(appear);
+    const r = 9.4 * easeOutCubic(appear);
     g.save();
     g.translate(x, y);
     g.globalAlpha = appear;
 
     const halo = g.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.5);
-    halo.addColorStop(0, agCol.rgba(0.45));
-    halo.addColorStop(0.55, agCol.rgba(0.14));
+    halo.addColorStop(0, "rgba(218, 230, 250, 0.42)");
+    halo.addColorStop(0.55, "rgba(185, 204, 238, 0.14)");
     halo.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = halo;
     g.beginPath();
     g.arc(0, 0, r * 2.5, 0, Math.PI * 2);
     g.fill();
 
-    // Translucent dark-glass body
+    // Translucent smoky-silver frosted glass body
     const body = g.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.1, 0, 0, r);
-    body.addColorStop(0, "rgba(65, 92, 138, 0.72)");
-    body.addColorStop(0.6, "rgba(18, 28, 48, 0.88)");
-    body.addColorStop(0.88, agCol.rgba(0.75));
-    body.addColorStop(1, "rgba(245, 250, 255, 0.96)");
+    body.addColorStop(0, "rgba(128, 144, 172, 0.68)");
+    body.addColorStop(0.62, "rgba(59, 69, 88, 0.86)");
+    body.addColorStop(0.88, "rgba(195, 212, 238, 0.78)");
+    body.addColorStop(1, "rgba(255, 255, 255, 0.96)");
     g.fillStyle = body;
     g.beginPath();
     g.arc(0, 0, r, 0, Math.PI * 2);
     g.fill();
 
-    // Fresnel rim
-    g.strokeStyle = "rgba(240, 248, 255, 0.92)";
-    g.lineWidth = 1.35;
+    // Bright white Fresnel rim
+    g.strokeStyle = "rgba(255, 255, 255, 0.94)";
+    g.lineWidth = 1.3;
     g.stroke();
 
-    // Bottom-right internal caustic crescent
-    g.strokeStyle = agCol.rgba(0.85);
-    g.lineWidth = 1.6;
+    // Cool ice-silver bottom-right caustic crescent
+    g.strokeStyle = "rgba(214, 228, 252, 0.82)";
+    g.lineWidth = 1.5;
     g.beginPath();
     g.arc(0, 0, r * 0.72, 0.15, 1.35);
     g.stroke();
 
-    // Sharp upper-left specular dot
+    // Sharp upper-left white specular dot
     g.fillStyle = "rgba(255, 255, 255, 0.98)";
     g.beginPath();
     g.arc(-r * 0.36, -r * 0.36, r * 0.24, 0, Math.PI * 2);
@@ -618,25 +618,25 @@ const splashHtml = `<!DOCTYPE html>
     g.restore();
   }
 
-  // Antigravity-Colored Blown-Glass Shader (hollow translucent glass interior + gleaming Fresnel rim)
-  function renderCrystalGlassWord(g, w, p, agGrad, masterAlpha) {
+  // Pure Frosted Crystal Silver-White Blown-Glass Shader (matching reference Welcome image)
+  function renderCrystalGlassWord(g, w, p, masterAlpha) {
     if (p <= 0 || masterAlpha <= 0.005) return null;
     const state = wordStateAt(w, p);
     state.isActive = p > 0 && p < 0.999;
 
     g.save();
     g.globalAlpha = masterAlpha;
-    // 1. Soft Antigravity-colored outer glass bloom + tighter luminous halo
-    drawSmoothBrushPass(g, w, state, 2.75 * 2, 0, 0, agGrad, 0.13);
-    drawSmoothBrushPass(g, w, state, 1.65 * 2, 0, 0, agGrad, 0.24);
-    // 2. Crisp Antigravity-colored Fresnel glass outer shell + crystalline rim highlight
-    drawSmoothBrushPass(g, w, state, 1.02 * 2, 0, 0, agGrad, 0.96);
-    drawSmoothBrushPass(g, w, state, 1.0 * 2, 0, 0, "rgba(255,255,255,0.34)", 1.0);
-    // 3. Hollow translucent dark-glass interior core + inner tinted refraction
-    drawHollowGlassCorePass(g, w, state, 0.62, 0.5, 0.8, "#0c1326", 0.74 * masterAlpha);
-    drawHollowGlassCorePass(g, w, state, 0.36, 0.4, 0.6, agGrad, 0.28 * masterAlpha);
-    // 4. Razor pure-white top-left specular caustic ridge
-    drawSmoothBrushPass(g, w, state, 0.18 * 2, -1.3, -1.6, "rgba(255,255,255,0.92)", 1.0);
+    // 1. Soft cool ice-silver outer glass bloom + tight pearlescent halo
+    drawSmoothBrushPass(g, w, state, 2.8 * 2, 0, 0, "rgba(185, 206, 238, 0.12)", 1.0);
+    drawSmoothBrushPass(g, w, state, 1.65 * 2, 0, 0, "rgba(218, 232, 255, 0.22)", 1.0);
+    // 2. Crisp pearlescent-white Fresnel glass outer shell (opaque alpha=1.0 -> zero cap overlap!)
+    drawSmoothBrushPass(g, w, state, 1.0 * 2, 0, 0, "#f2f6ff", 1.0);
+    // 3. Smooth frosted smoky-silver translucent interior (alpha=1.0 -> silky glass, zero cap dots!)
+    drawHollowGlassCorePass(g, w, state, 0.66, 0.4, 0.6, "#586378", 1.0 * masterAlpha);
+    drawHollowGlassCorePass(g, w, state, 0.40, 0.2, 0.3, "#7f8da6", 1.0 * masterAlpha);
+    // 4. Delicate outer top-left white specular rim + whisper of cool lavender refraction
+    drawSmoothBrushPass(g, w, state, 0.15 * 2, -1.6, -2.0, "#ffffff", 0.92);
+    drawSmoothBrushPass(g, w, state, 0.11 * 2, 1.2, 1.4, "rgba(216, 210, 245, 0.36)", 1.0);
     g.restore();
 
     return state;
@@ -804,31 +804,31 @@ const splashHtml = `<!DOCTYPE html>
     g.scale(scale * breath, scale * breath);
     g.globalAlpha = alpha;
 
-    const outer = g.createRadialGradient(0, 0, 0, 0, 0, 80);
-    outer.addColorStop(0, tipColor.rgba(0.68));
-    outer.addColorStop(0.38, tipColor.rgba(0.28));
-    outer.addColorStop(1, tipColor.rgba(0));
+    const outer = g.createRadialGradient(0, 0, 0, 0, 0, 74);
+    outer.addColorStop(0, "rgba(220, 234, 255, 0.55)");
+    outer.addColorStop(0.42, "rgba(185, 206, 240, 0.22)");
+    outer.addColorStop(1, "rgba(185, 206, 240, 0)");
     g.fillStyle = outer;
     g.beginPath();
-    g.arc(0, 0, 80, 0, Math.PI * 2);
+    g.arc(0, 0, 74, 0, Math.PI * 2);
     g.fill();
 
-    const core = g.createRadialGradient(0, 0, 0, 0, 0, 32);
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, 28);
     core.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-    core.addColorStop(0.35, tipColor.rgba(0.8));
-    core.addColorStop(1, tipColor.rgba(0));
+    core.addColorStop(0.4, "rgba(226, 238, 255, 0.72)");
+    core.addColorStop(1, "rgba(200, 220, 255, 0)");
     g.fillStyle = core;
     g.beginPath();
-    g.arc(0, 0, 32, 0, Math.PI * 2);
+    g.arc(0, 0, 28, 0, Math.PI * 2);
     g.fill();
 
     g.rotate(angleRad);
-    const rw = 13.5;
-    const rh = 7.2;
+    const rw = 12.2;
+    const rh = 6.4;
     const capGrad = g.createLinearGradient(-rw, -rh, rw, rh);
     capGrad.addColorStop(0, "#ffffff");
-    capGrad.addColorStop(0.45, "#eef3ff");
-    capGrad.addColorStop(1, tipColor.css);
+    capGrad.addColorStop(0.5, "#dbe4f4");
+    capGrad.addColorStop(1, "#7c8aa6");
     g.fillStyle = capGrad;
     g.beginPath();
     g.roundRect(-rw, -rh, rw * 2, rh * 2, rh);
@@ -1011,10 +1011,15 @@ const splashHtml = `<!DOCTYPE html>
       }
     }
 
-    // B. Brush-Tip Whipping Sparks (during writing)
+    // B. Crystal Silver-White Sparks (during writing)
     if (t >= DRAW_START && t <= STORM_BEGIN + 0.9) {
       const spFade = 1 - smoothstep(clamp((t - STORM_BEGIN) / 0.65, 0, 1));
       if (spFade > 0.01) {
+        const crystalCol = {
+          r: 232, g: 242, b: 255, spriteIdx: 0,
+          css: "rgb(232,242,255)",
+          rgba: (a) => "rgba(232,242,255," + a + ")",
+        };
         for (const sp of BRUSH_SPARKS) {
           const age = (t - sp.emitT) / sp.life;
           if (age <= 0 || age >= 1) continue;
@@ -1023,9 +1028,13 @@ const splashHtml = `<!DOCTYPE html>
           const sy = sp.y + sp.vy * age + Math.sin(age * 6 + sp.rot) * 6;
           const sz = sp.size * (1 - age * 0.4);
           if (sp.star) {
-            drawFourPointStar(g, sx, sy, sz, sp.rot + age * 2, sp.col, env * 0.9);
+            drawFourPointStar(g, sx, sy, sz * 0.85, sp.rot + age * 2, crystalCol, env * 0.72);
           } else {
-            drawGlowSprite(g, sx, sy, sz * 1.4, sp.col, env * 0.85);
+            g.globalAlpha = clamp(env * 0.68, 0, 1);
+            g.fillStyle = "#eef5ff";
+            g.beginPath();
+            g.arc(sx, sy, sz * 0.65, 0, Math.PI * 2);
+            g.fill();
           }
         }
       }
@@ -1276,31 +1285,23 @@ const splashHtml = `<!DOCTYPE html>
 
     g.save();
     g.globalAlpha = bgAlpha;
-    g.fillStyle = "#030408";
+    g.fillStyle = "#000000";
     g.fillRect(0, 0, viewW, viewH);
 
     const cx = viewW * (0.5 + panNormX * 0.07);
     const cy = viewH * 0.49;
-    const rad = Math.max(viewW, viewH) * 0.64;
+    const rad = Math.max(viewW, viewH) * 0.62;
     const bgGrad = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    bgGrad.addColorStop(0, "rgba(18, 28, 56, 0.85)");
-    bgGrad.addColorStop(0.38, "rgba(10, 15, 32, 0.50)");
-    bgGrad.addColorStop(1, "rgba(3, 4, 8, 0)");
+    bgGrad.addColorStop(0, "rgba(14, 20, 38, 0.55)");
+    bgGrad.addColorStop(0.42, "rgba(7, 10, 20, 0.30)");
+    bgGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     g.fillStyle = bgGrad;
-    g.fillRect(0, 0, viewW, viewH);
-
-    // Subtle cobalt-amber ambient atmosphere
-    const aura = g.createRadialGradient(cx, cy, 0, cx, cy, rad * 0.58);
-    aura.addColorStop(0, "rgba(64, 138, 255, 0.12)");
-    aura.addColorStop(0.55, "rgba(79, 120, 255, 0.04)");
-    aura.addColorStop(1, "rgba(3, 4, 8, 0)");
-    g.fillStyle = aura;
     g.fillRect(0, 0, viewW, viewH);
 
     const gridStep = Math.round(44 * Math.max(0.75, stageScale));
     const gx0 = Math.floor(cx % gridStep);
     const gy0 = Math.floor(cy % gridStep);
-    g.strokeStyle = "rgba(255, 255, 255, 0.028)";
+    g.strokeStyle = "rgba(255, 255, 255, 0.016)";
     g.lineWidth = 1;
     g.beginPath();
     for (let x = gx0; x < viewW; x += gridStep) {
@@ -1374,15 +1375,10 @@ const splashHtml = `<!DOCTYPE html>
       wordLayerCtx.translate(-camFocusX * stageScale, -camFocusY * stageScale);
       wordLayerCtx.scale(stageScale, stageScale);
 
-      const agGrad = wordLayerCtx.createLinearGradient(180, 0, 1740, 0);
-      for (const [stop, rgb] of SPECTRUM_STOPS) {
-        agGrad.addColorStop(stop, "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")");
-      }
-
-      // Render 3D crystal dewdrop bead on capital "W" entrance curl
+      // Render 3D frosted crystal dewdrop bead on capital "W" entrance curl
       if (t >= DRAW_START) {
         const beadAppear = smoothstep((t - DRAW_START) / 0.25);
-        renderCrystalBead(wordLayerCtx, w0x, w0y, beadAppear, sampleSpectrumColor(w0x));
+        renderCrystalBead(wordLayerCtx, w0x, w0y, beadAppear);
       }
 
       let activeTip = null;
@@ -1390,7 +1386,7 @@ const splashHtml = `<!DOCTYPE html>
         const w = WORDS[i];
         if (t >= w.begin) {
           const p = clamp((t - w.begin) / w.dur, 0, 1);
-          const st = renderCrystalGlassWord(wordLayerCtx, w, p, agGrad, 1.0);
+          const st = renderCrystalGlassWord(wordLayerCtx, w, p, 1.0);
           if (st && t <= w.end + 0.22) {
             let tipAlpha = 1;
             let tipScale = 1;
